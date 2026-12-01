@@ -1,0 +1,100 @@
+===============================================================
+AI Usage Log -- Pricing Core Service
+===============================================================
+Purpose: an honest record of what I (Marshall) did myself versus
+what Claude did, for transparency with anyone reviewing this
+project. This is a living document -- updated as the project
+continues, not written once at the end.
+
+---------------------------------------------------------------
+Project scoping & requirements
+---------------------------------------------------------------
+Claude explained the real-world domain (what a "pricing core
+service" does and why it matters) and presented scoping options
+with tradeoffs. I made every scope decision and set the
+collaboration model for the rest of the project (I make the
+calls, Claude flags tradeoffs and writes code only in reviewed
+chunks). Claude drafted the text of requirements.md based on the
+resulting discussion.
+
+---------------------------------------------------------------
+Design decisions (schema & business rules)
+---------------------------------------------------------------
+For most decisions, Claude presented multiple real options with
+tradeoffs and I chose between them -- recorded as D1 through D19
+in Marshalls_Design_Decisions.txt (Claude authors/maintains this
+log; I make the choices it records).
+
+Two decisions I originated myself, not Claude: the "supersede"
+design for overlapping price windows (D2 -- I proposed truncating
+the old record's end date rather than rejecting the overlap;
+Claude confirmed it matches standard practice), and the
+range-offset primary key idea (I asked about assigning each
+service a numeric ID range; Claude explained the real tradeoffs,
+which led to the UUIDv7 decision, D8).
+
+---------------------------------------------------------------
+SQL schema (V1__init_schema.sql)
+---------------------------------------------------------------
+I wrote all table/type/constraint definitions myself, across
+several iterative drafts. Claude's role was reviewing each draft
+and pointing out syntax errors and concept gaps (incorrect FOREIGN
+KEY syntax, missing/trailing commas, TIMESTAMP vs TIMESTAMPTZ,
+ON DELETE RESTRICT placement), and explaining Postgres concepts on
+request (ENUM vs CHECK constraints, UUID vs bigint, timestamp
+types). The explanatory comment block at the bottom of that file
+was written by Claude, at my request, summarizing the design
+decisions the schema reflects.
+
+---------------------------------------------------------------
+Local environment setup
+---------------------------------------------------------------
+Claude ran: `git init`, created .gitignore, installed PostgreSQL
+18 via winget (the first attempt failed on Windows UAC elevation;
+I ran the actual elevated install command myself), diagnosed and
+fixed a PATH environment variable issue, and ran verification/
+cleanup commands in psql at my request (confirming uuidv7() works,
+revoking unused grants I'd accidentally applied to the wrong
+database).
+
+I manually typed and ran the database/role provisioning SQL
+(CREATE DATABASE, CREATE ROLE, GRANT statements) myself in psql,
+including catching and fixing my own mistake of running two grants
+against the postgres database instead of pricing_core.
+
+---------------------------------------------------------------
+Architecture documentation (architecture.md)
+---------------------------------------------------------------
+Claude authored the Mermaid ER diagram and file structure at my
+request, based on the schema we'd already decided on together.
+
+---------------------------------------------------------------
+Manual schema verification
+---------------------------------------------------------------
+Claude proposed a set of manual tests to verify each constraint in
+V1__init_schema.sql actually works (valid insert, negative price,
+duplicate submission, blocked delete, negative cost, invalid date
+range, invalid actor value, duplicate SKU). I ran most of these
+myself in psql, including catching a real flaw in Claude's first
+duplicate-submission test myself -- it called now() twice, which
+produces two different timestamps, so it wasn't testing a true
+duplicate at all. Claude ran the final four tests directly at my
+request after that. All eight checks behaved as expected; a
+summary is logged as comments at the bottom of V1__init_schema.sql.
+
+---------------------------------------------------------------
+Open-price integrity gap (D20)
+---------------------------------------------------------------
+I found this myself, not Claude: while browsing the prices table
+after testing, I noticed two rows for the same product+store both
+had a NULL effective_to -- a real gap, since only one price
+should ever be "currently open" for a given product+store. Claude
+explained why it happened (manual test inserts bypass the app's
+not-yet-built truncate-then-insert logic) and proposed the fix (a
+partial unique index); I approved adding it. Claude added the
+index and the explanatory comments to V1__init_schema.sql and
+logged the decision as D20.
+
+---------------------------------------------------------------
+(entries continue below as the project progresses)
+---------------------------------------------------------------

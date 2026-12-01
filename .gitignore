@@ -1,0 +1,27 @@
+# Build output
+target/
+build/
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Local env / secrets
+.env*
+application-local.yml
+application-local.properties
+
+# Interview prep material, not project content
+NEWSWEJD.txt

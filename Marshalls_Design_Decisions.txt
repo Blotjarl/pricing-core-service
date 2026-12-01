@@ -1,0 +1,390 @@
+===============================================================
+Marshall's Design Decisions -- Pricing Core Service
+===============================================================
+This file records the major design decisions made during the
+project: what was decided, what options were considered, and why.
+
+---------------------------------------------------------------
+D1. Multi-store support
+---------------------------------------------------------------
+Decision: Yes -- prices are scoped per (product, store) pair, not
+a single global price per product.
+
+Options considered:
+  - Single global price per product
+  - Per-store price                                   [CHOSEN]
+
+Why: Matches how real retail pricing works (stores can have
+different prices for the same product) and matches the domain
+this project is modeled on.
+
+---------------------------------------------------------------
+D2. Overlap handling for price updates
+---------------------------------------------------------------
+Decision: "Supersede" -- if a new price's start date falls inside
+an existing active-or-future price window, that existing record's
+end date is automatically truncated to match the new record's
+start date. A submission is only rejected outright if resolving it
+would require altering an already-historical (closed) record.
+
+Options considered:
+  - Reject all overlaps; caller must manually close old records
+    first
+  - Auto-truncate the overlapping active/future record  [CHOSEN]
+
+Why: Matches how real pricing/markdown systems work -- most
+"overlaps" are just normal, intentional price changes, not data
+errors. Rewriting already-closed history is treated differently
+(a correction, not a normal update).
+
+---------------------------------------------------------------
+D3. Concurrency control for overlapping writes
+---------------------------------------------------------------
+Decision: Row lock (SELECT ... FOR UPDATE) on the record being
+truncated, plus an advisory lock keyed on (product_id, store_id)
+to cover the case of two concurrent *first-ever* inserts for a
+product+store pair with no existing row to lock. Pure application
+code -- no database exclusion constraint for now.
+
+Options considered:
+  - Row lock (SELECT...FOR UPDATE) + advisory lock for
+    brand-new keys                                     [CHOSEN]
+  - Same, plus a Postgres EXCLUDE USING gist constraint as a
+    database-enforced backstop against overlapping ranges
+  - Optimistic locking (version column): don't lock up front;
+    attempt the write, detect via version mismatch if someone
+    else got there first, then retry. No waiting, but requires
+    app-level retry logic and can redo work under contention.
+  - Serializable transaction isolation: let Postgres detect
+    conflicting concurrent transactions itself and abort one,
+    which you catch and retry. No explicit locks to write, but
+    a blunter tool and still needs a retry loop.
+  - Single-writer queue/worker per product+store key: serialize
+    all writes for a key through one process so true concurrent
+    access never happens. Sidesteps DB locking entirely but is a
+    much bigger architectural commitment -- noted as overkill for
+    week one.
+
+Why: Simpler to implement and explain, no schema changes needed.
+The exclusion constraint is a defense-in-depth backstop, not a
+requirement -- can be revisited later if time allows.
+
+---------------------------------------------------------------
+D4. Starting set of actors
+---------------------------------------------------------------
+Decision: Two actors to start -- a manual merchant override and
+an automated markdown job.
+
+Options considered:
+  - Minimal: merchant + markdown job                   [CHOSEN]
+  - Broader: + vendor cost feed + promo campaign system
+  - Single generic actor (defer the concept entirely)
+
+Why: Enough variety to exercise validation and concurrency
+realistically, without over-building the seed script in week one.
+Can expand later.
+
+---------------------------------------------------------------
+D5. How actor/role affects system behavior
+---------------------------------------------------------------
+Decision: Audit-only. Every actor is recorded (who/what submitted
+the change and when), but all actors follow the same validation
+rules -- no per-actor rule differences or conflict precedence yet.
+
+Options considered:
+  - Audit-only                                         [CHOSEN]
+  - Validation varies by actor (e.g. stricter limits for
+    automated jobs)
+  - Conflict precedence by actor (e.g. manual override always
+    wins over automated job)
+
+Why: Defers authorization/role-based logic to a later phase (ties
+into adding real auth down the line); keeps week-one business
+rules uniform and simpler to implement and test.
+
+---------------------------------------------------------------
+D6. Where product cost lives (for the margin-floor rule)
+---------------------------------------------------------------
+Decision: Product holds a current cost value; each price row also
+snapshots the cost that was in effect at the time it was
+submitted (a cost_at_submission column on the prices table).
+
+Options considered:
+  - Plain column on Product only, no history
+  - Snapshot cost onto each price row              [CHOSEN]
+  - Full temporal cost table mirroring price history
+
+Why: Keeps historical price records self-consistent (you can
+tell whether a past price was valid against the cost at the time,
+not today's cost) for the cost of one extra column -- without
+duplicating the full temporal/locking machinery built for price.
+Cost itself is static seed data for week one; neither starting
+actor (merchant, markdown job) actively updates it.
+
+---------------------------------------------------------------
+D7. Representing many time segments per product+store
+---------------------------------------------------------------
+Decision: One shared `prices` table holds all time segments for
+all product+store pairs (many rows per key), not a table per
+product/store. A composite index on (product_id, store_id,
+effective_from) keeps "current price" and overlap lookups fast
+as history grows.
+
+Options considered:
+  - Separate table per product/store pair
+  - Single table, many rows per key, indexed        [CHOSEN]
+
+Why: A table-per-key design doesn't scale (would need hundreds of
+thousands of tables) and makes cross-product queries and
+migrations impossible. Single table + indexing is the standard
+way to model time-varying facts relationally. (Noted for later,
+optional: a separate "current price" lookup table/view as a
+read-optimization if hot-path reads ever need it -- not required
+for week one.)
+
+---------------------------------------------------------------
+D8. Primary key type
+---------------------------------------------------------------
+Decision: UUIDv7 (time-ordered UUID) for all table primary keys.
+
+Options considered:
+  - UUIDv7 (time-ordered UUID)                          [CHOSEN]
+  - Auto-incrementing bigint, single database
+  - Range-allocated bigint (offset per service, e.g. start at
+    1,000,000 / 2,000,000)
+  - Plain UUID (v4/random)
+
+Why: Globally unique with no central coordinator needed -- safe
+to merge, shard, or add independent services later without
+upfront range planning. Stays roughly time-ordered, avoiding the
+index fragmentation that plain random UUIDs cause on insert.
+Tradeoff accepted deliberately: UUIDs are 16 bytes vs 8 for
+bigint, so writes/joins/indexes are somewhat larger and slightly
+slower than a pure bigint approach -- accepted as the cost of the
+scalability story.
+
+---------------------------------------------------------------
+D9. Time precision for effective_from / effective_to
+---------------------------------------------------------------
+Decision: TIMESTAMPTZ (timestamp with time zone).
+
+Options considered:
+  - TIMESTAMPTZ                                         [CHOSEN]
+  - DATE only
+
+Why: Same storage cost as DATE. Supports same-day multiple price
+changes and correct behavior across stores in different time
+zones, and avoids a breaking migration later if either is ever
+needed.
+
+---------------------------------------------------------------
+D10. Actor representation
+---------------------------------------------------------------
+Decision: Enum/constrained string column directly on the prices
+table, not a separate lookup table.
+
+Options considered:
+  - String/enum column on prices                        [CHOSEN]
+  - Separate Actor lookup table + foreign key
+
+Why: Simple and sufficient for the two starting actors (merchant,
+markdown job). Upgrading to a normalized lookup table later is a
+cheap, well-understood migration (create table, backfill distinct
+values, add FK, drop old column) -- deferring it costs almost
+nothing.
+
+---------------------------------------------------------------
+D11. Duplicate-submission safeguard
+---------------------------------------------------------------
+Decision: Add a UNIQUE constraint on (product_id, store_id,
+effective_from).
+
+Options considered:
+  - Add the UNIQUE constraint                           [CHOSEN]
+  - Rely solely on D3's application-level locking, no DB
+    constraint
+
+Why: Catches exact-duplicate price submissions (from a locking
+bug or a retried/duplicate request) regardless of cause, at
+near-zero cost -- a plain index, not a new schema shape like the
+exclusion constraint rejected in D3. Complements D3's locking
+rather than replacing it; does not by itself prevent general
+overlapping windows that start at different times.
+
+---------------------------------------------------------------
+D12. Business-facing identifiers vs. internal UUID
+---------------------------------------------------------------
+Decision: Add a unique `sku` column on products and a unique
+`store_number` column on stores, separate from their UUIDv7
+primary keys.
+
+Options considered:
+  - Add SKU / store_number as separate business keys    [CHOSEN]
+  - UUID is the only identifier, exposed directly to callers
+
+Why: Real actors (merchant, markdown job, and eventually
+POS/vendor feeds) refer to products/stores by SKU or store
+number, never by an internal UUID. Keeping the business key
+separate from the surrogate PK also means a renumbering event
+later is a one-row update, not a database-wide key migration.
+
+---------------------------------------------------------------
+D13. Deactivation vs. deletion for products/stores
+---------------------------------------------------------------
+Decision: Add a `status` column (ACTIVE / DISCONTINUED) to
+products and stores now. Full workflow logic around it (blocking
+new prices for a discontinued product, filtering list views) can
+be built out later if time allows this week.
+
+Options considered:
+  - Add the status column now                           [CHOSEN]
+  - Leave it out of scope entirely (documented exclusion)
+
+Why: ON DELETE RESTRICT already means a product/store with any
+price history can't be hard-deleted, so there needs to be some
+way to represent "no longer active" without destroying history.
+The column itself is cheap; it's a real talking point even if the
+full workflow around it doesn't get built this week.
+
+---------------------------------------------------------------
+D14. Store timezone
+---------------------------------------------------------------
+Decision: Skip a per-store timezone column. Assume a single
+timezone (America/Chicago), hardcoded in application config.
+
+Options considered:
+  - Add a timezone column to stores
+  - Skip it, assume one timezone in config               [CHOSEN]
+
+Why: TIMESTAMPTZ (D9) already makes instant comparisons correct
+regardless of timezone; a per-store timezone only matters for
+converting a "local time" business rule (e.g. "starts at local
+midnight") into an absolute instant. Austin and San Antonio are
+both Central time, so there is no current real-world need --
+noted as a known limitation if the system ever expanded outside
+one timezone.
+
+---------------------------------------------------------------
+D15. Channel (online vs. in-store) scope
+---------------------------------------------------------------
+Decision: Out of scope. The key stays (product_id, store_id) --
+no channel dimension. One price per product+store, regardless of
+online/in-store.
+
+Options considered:
+  - Out of scope, key stays (product_id, store_id)       [CHOSEN]
+  - Add channel to the key: (product_id, store_id, channel)
+
+Why: Not named as a feature in requirements.md. Adding it would
+widen the key everywhere it's used -- the composite index, the
+uniqueness constraint (D11), and the overlap/truncation logic
+(D2) -- a meaningful scope increase, not a small addition. Noted
+explicitly as a known limitation rather than an accidental gap.
+
+---------------------------------------------------------------
+D16. Mid-window price insertion (e.g. days 3-7 inside 1-10)
+---------------------------------------------------------------
+Decision: Reject submissions that would land inside an existing
+window without reaching at least as far as what they overlap
+(i.e. only full-coverage or open-ended submissions are accepted
+for now). Splitting the original into pieces with an automatic
+"resume" record is deferred to a future enhancement (see
+requirements.md).
+
+Options considered:
+  - Split into two pieces, auto-resume after            [DEFERRED]
+  - Treat as normal supersede, no resume (silently drops the
+    tail)
+  - Reject it -- require full or open-ended coverage     [CHOSEN]
+
+Why: Keeps the core "set a price" operation's semantics simple
+and predictable for week one. Auto-resume is a real, more complex
+feature (must find and correctly split every row a submission
+overlaps, not just one) -- deliberately called out as a follow-up
+engineering challenge rather than built now or silently dropped.
+
+---------------------------------------------------------------
+D17. Current price when a scheduled end date passes with nothing
+     new scheduled
+---------------------------------------------------------------
+Decision: "Current price" resolves to nothing (an empty/gap
+result) rather than defaulting to the last known price. Returning
+the last known price with a staleness flag is deferred to a
+future enhancement (see requirements.md).
+
+Options considered:
+  - No current price (empty/gap)                         [CHOSEN]
+  - Default to the last known price, extended indefinitely
+  - Last known price, but flagged as stale               [DEFERRED]
+
+Why: Most honest option for week one -- surfaces a real
+operational gap (a price that was never followed up) instead of
+risking the classic "forgot to end the sale" bug where an expired
+promotional price silently keeps applying forever.
+
+---------------------------------------------------------------
+D18. Where UUIDs get generated
+---------------------------------------------------------------
+Decision: Start with Postgres generating UUIDv7 via
+`DEFAULT uuidv7()` on each table's id column (requires Postgres
+18+). Plan to evolve to a hybrid once the Spring app exists: the
+app will generate and explicitly set its own UUIDv7 on every
+insert it performs (taking precedence over the DB default), with
+the default kept as a fallback for raw SQL / manual inserts.
+
+Options considered:
+  - Postgres generates it (DEFAULT uuidv7())      [CHOSEN FOR NOW]
+  - App generates it (Java library before insert)
+  - Hybrid: DB default + app-side generation      [PLANNED NEXT]
+
+Why: Simplest while writing and testing the schema directly via
+SQL -- raw inserts don't need a manually supplied ID. App-side
+generation is planned once the Spring layer exists, for
+portability (e.g. tests against a different database) and so the
+app knows the ID immediately; the DB default stays as a
+convenience fallback rather than being removed.
+
+---------------------------------------------------------------
+D19. Database role structure: single role vs. migration/runtime
+     split
+---------------------------------------------------------------
+Decision: Single role (pricing_app) for now, handling both schema
+migrations (DDL via Flyway) and day-to-day application queries
+(DML). A migration/runtime role split is deferred to a future
+enhancement (see requirements.md).
+
+Options considered:
+  - Single role for both migration and runtime     [CHOSEN]
+  - Split into a migration role (owns tables, runs Flyway) and a
+    narrower runtime role (SELECT/INSERT/UPDATE/DELETE only, no
+    CREATE/ALTER/DROP)                               [DEFERRED]
+
+Why: Simpler for week one. Since pricing_app creates its own
+tables via Flyway, it owns them -- and ownership in Postgres is
+all-or-nothing, so it can always alter/drop what it owns. That's
+an accepted tradeoff for now rather than a gap; the split is a
+real, legitimate hardening step noted for later.
+
+---------------------------------------------------------------
+D20. Preventing two simultaneously-open prices for the same
+     product+store
+---------------------------------------------------------------
+Decision: Add a partial unique index --
+`CREATE UNIQUE INDEX ... ON prices (product_id, store_id)
+WHERE effective_to IS NULL` -- blocking two rows for the same key
+from both having a NULL (open-ended) effective_to.
+
+Options considered:
+  - Add a partial unique index as a DB-level backstop   [CHOSEN]
+  - Rely solely on the app's future truncate-then-insert flow
+    (D2, D3), no DB-level enforcement
+
+Why: Discovered by manually inspecting the prices table after
+testing -- two rows for the same product+store both had a NULL
+effective_to, since manual test inserts bypassed the app's
+intended truncate-then-insert logic (which doesn't exist yet).
+The app layer remains the primary prevention once built; this
+index is a database-enforced backstop in the same spirit as D11
+and the CHECK guardrails, catching the case even if that logic
+has a bug.
+
