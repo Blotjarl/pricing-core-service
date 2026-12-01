@@ -388,3 +388,47 @@ index is a database-enforced backstop in the same spirit as D11
 and the CHECK guardrails, catching the case even if that logic
 has a bug.
 
+---------------------------------------------------------------
+D21. Java version
+---------------------------------------------------------------
+Decision: Java 25 (LTS).
+
+Options considered:
+  - Java 17 (LTS, older)
+  - Java 21 (LTS, older)
+  - Java 25 (LTS, newest available)                     [CHOSEN]
+  - Java 27 (newest overall, but a short-support interim
+    release, not LTS)
+
+Why: Production systems standardize on LTS releases, not
+short-support interim ones. 25 is the newest LTS available,
+giving the most current long-supported baseline.
+
+---------------------------------------------------------------
+D22. Spring Boot version
+---------------------------------------------------------------
+Decision: 4.2.0 (stable release).
+
+Options considered:
+  - 4.2.0 (stable)                                       [CHOSEN]
+  - 4.2.1-SNAPSHOT (in-development, unreleased, unstable)
+
+Why: SNAPSHOT builds aren't meant for real use -- not a close
+tradeoff, just the correct choice.
+
+---------------------------------------------------------------
+D23. Configuration file format
+---------------------------------------------------------------
+Decision: YAML (application.yaml).
+
+Options considered:
+  - application.properties (flat key=value, no indentation
+    sensitivity)
+  - application.yaml (nested, supports multiple profile blocks
+    in one file via `---`)                               [CHOSEN]
+
+Why: Better fit for the multiple environment profiles planned
+(dev/Docker/prod) and more readable nested config (datasource,
+JPA, Flyway, logging). Tradeoff: YAML's indentation-sensitivity
+is a real source of subtle bugs that .properties doesn't have.
+

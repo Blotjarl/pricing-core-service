@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: pricing-core-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/pricing_core
+    username: pricing_app
+    password: ${DB_PASSWORD:price}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: true

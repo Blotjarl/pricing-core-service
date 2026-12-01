@@ -1,27 +1,42 @@
-# Build output
+HELP.md
 target/
-build/
-*.class
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
 
-# IDE
-.idea/
-*.iml
-.vscode/
-.settings/
-.project
+### STS ###
+.apt_generated
 .classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
 
-# OS
-.DS_Store
-Thumbs.db
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
 
-# Logs
-*.log
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
 
-# Local env / secrets
+### VS Code ###
+.vscode/
+
+### Local env / secrets ###
 .env*
 application-local.yml
 application-local.properties
+*.log
 
-# Interview prep material, not project content
+### Interview prep material, not project content ###
 NEWSWEJD.txt
