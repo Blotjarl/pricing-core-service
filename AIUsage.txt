@@ -156,5 +156,57 @@ flyway_schema_history record), rather than just trusting that it
 had worked.
 
 ---------------------------------------------------------------
+Entity layer: Product.java and ProductStatus.java
+---------------------------------------------------------------
+I wrote Product.java myself from scratch, referencing the schema,
+an entity class from an earlier project, and VS Code's
+autocomplete. Claude reviewed it across several rounds and caught
+real bugs each time: the id field typed as Long instead of UUID,
+cost typed first as Double then as "Numeric" (not an actual Java
+class) instead of BigDecimal, a @Coumn typo, status mapped as a
+plain String instead of the enum strategy already agreed on, and
+a wrong @Generated import (javax.annotation.processing.Generated,
+an unrelated code-generation-tooling annotation) that recurred
+even after a first fix attempt. I made the two real mapping
+decisions myself -- raw UUID fields over @ManyToOne (D26), and
+@JdbcTypeCode(NAMED_ENUM) over the PGJDBC driver-level workaround
+(D27) -- after Claude explained the tradeoffs, and settled the
+constructor/getter/setter approach (D28) the same way. Claude
+wrote the finished constructor, getters, the single status
+setter, and the createdAt @Generated fix directly, at my request,
+once the rest was in good shape.
+
+A significant side-quest: VS Code wasn't showing any real errors
+or import suggestions at all, which looked at first like a
+cursor-placement or import-ambiguity problem. Claude diagnosed the
+actual root cause from a screenshot of the Problems panel: this
+project was open in a multi-root workspace alongside an old,
+unrelated project (HEBPizza), which was stopping the Java
+language server from recognizing pricing_project as a real Maven
+project at all -- explaining why it only ever reported syntax
+errors and never offered real import suggestions. I separated the
+workspaces myself, which fixed it immediately.
+
+---------------------------------------------------------------
+Entity layer: Store.java
+---------------------------------------------------------------
+At my request, Claude generated Store.java directly, applying the
+patterns already established in Product.java (D8/D18's database-
+generated UUID, D9's TIMESTAMPTZ handling, D12's business key,
+D27's enum mapping, D28's constructor/getter/setter approach).
+Before writing it, Claude caught and fixed a real naming issue on
+its own: the status enum was still named ProductStatus, which
+stopped making sense once Store needed the same type -- it
+renamed the file and enum to EntityStatus and updated Product.java's
+references accordingly, flagging the change rather than making it
+silently. Claude verified the whole project still compiled
+together (4 source files) before handing it back. I reviewed the
+result and asked Claude to walk through exactly what differed
+between Store.java and Product.java and why, to confirm I
+understood which differences were schema-driven versus which
+parts were deliberately identical because the same design
+decisions apply to both tables.
+
+---------------------------------------------------------------
 (entries continue below as the project progresses)
 ---------------------------------------------------------------

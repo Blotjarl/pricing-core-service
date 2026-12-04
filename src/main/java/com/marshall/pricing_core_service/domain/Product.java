@@ -37,7 +37,7 @@ public class Product {
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name = "status", nullable = false)
-    private ProductStatus status;
+    private EntityStatus status;
 
     @Generated(event = EventType.INSERT)
     @Column(name = "created_at", nullable = false, updatable = false, insertable = false)
@@ -46,7 +46,7 @@ public class Product {
     protected Product() {
     }
 
-    public Product(String sku, String name, BigDecimal cost, ProductStatus status) {
+    public Product(String sku, String name, BigDecimal cost, EntityStatus status) {
         this.sku = sku;
         this.name = name;
         this.cost = cost;
@@ -69,11 +69,11 @@ public class Product {
         return cost;
     }
 
-    public ProductStatus getStatus() {
+    public EntityStatus getStatus() {
         return status;
     }
 
-    public void setStatus(ProductStatus status) {
+    public void setStatus(EntityStatus status) {
         this.status = status;
     }
 

@@ -1,6 +1,6 @@
 package com.marshall.pricing_core_service.domain;
 
-public enum ProductStatus {
+public enum EntityStatus {
     ACTIVE,
     DISCONTINUED
 }

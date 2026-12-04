@@ -504,3 +504,27 @@ Why: A clean, built-in Hibernate mechanism scoped to just the
 enum columns, rather than a connection-wide change to how the
 Postgres driver handles every string parameter.
 
+---------------------------------------------------------------
+D28. Entity mutability: constructor + getters + targeted setters
+---------------------------------------------------------------
+Decision: A full parameterized constructor for the fields required
+at creation; getters on every field; setters added only where
+there's an already-established reason for that field to change
+after creation (currently just status, per D13). More setters can
+be added later as the service layer reveals real needs, rather
+than guessing upfront.
+
+Options considered:
+  - Fully mutable: no-arg constructor + setters on every field
+  - Constructor-only, fully immutable after creation, no setters
+    at all
+  - Full constructor + getters on everything + setters only where
+    justified                                            [CHOSEN]
+
+Why: Getters carry no risk, so are added freely. Setters are the
+part that can actually violate invariants we designed around
+(D2's truncation logic, D13's deactivation), so are added only
+when a real, named business reason exists -- avoids both guessing
+wrong upfront and over-restricting the class before knowing what
+the service layer actually needs.
+
