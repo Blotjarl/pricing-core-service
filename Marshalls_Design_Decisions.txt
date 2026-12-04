@@ -528,3 +528,19 @@ when a real, named business reason exists -- avoids both guessing
 wrong upfront and over-restricting the class before knowing what
 the service layer actually needs.
 
+---------------------------------------------------------------
+D29. Price.effectiveTo mutation: generic setter vs. named
+     business operation
+---------------------------------------------------------------
+Decision: Keep a generic setEffectiveTo(Instant) setter.
+
+Options considered:
+  - Generic setter: setEffectiveTo(Instant)                [CHOSEN]
+  - Narrowly-named business method, e.g. closeAt(Instant) or
+    truncate(Instant), matching D2's actual supersede operation
+
+Why: Consistency with the setter style already used for status on
+Product/Store. Can be renamed later once the service layer's real
+usage makes the tradeoff concrete, rather than deciding on it in
+the abstract now.
+

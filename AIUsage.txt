@@ -208,5 +208,23 @@ parts were deliberately identical because the same design
 decisions apply to both tables.
 
 ---------------------------------------------------------------
+Entity layer: Price.java and Actor.java
+---------------------------------------------------------------
+At my request, Claude generated Price.java and a new Actor enum
+directly, applying the same established patterns (D8/D18 UUID
+generation, D9 TIMESTAMPTZ via Instant, D26 raw-UUID foreign keys,
+D27 enum mapping). Actor is a separate enum from EntityStatus
+since actor_type's values (MERCHANT, MARKDOWN_JOB) are unrelated
+to status_type's. Claude flagged that D11's uniqueness
+constraint, D20's partial unique index, and the CHECK constraints
+have no JPA equivalent here and are left purely database-enforced,
+consistent with ddl-auto: validate. Claude also raised a real
+open question -- whether effectiveTo should be a generic setter
+or a narrowly-named business method matching D2's supersede logic
+-- and I decided to keep the generic setter for consistency,
+revisitable later (D29). I reviewed both files and had no further
+questions before approving them as complete.
+
+---------------------------------------------------------------
 (entries continue below as the project progresses)
 ---------------------------------------------------------------
