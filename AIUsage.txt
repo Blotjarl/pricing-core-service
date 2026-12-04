@@ -96,5 +96,65 @@ index and the explanatory comments to V1__init_schema.sql and
 logged the decision as D20.
 
 ---------------------------------------------------------------
+GitLab mirroring (attempted, then abandoned)
+---------------------------------------------------------------
+I decided to also push this project to GitLab as a second
+remote. Claude added the remote and made the first push attempts;
+I did the actual GitLab authentication myself (clearing a stale
+Windows Credential Manager entry, completing the browser sign-in)
+since Claude won't handle a GitLab password or token directly.
+Claude diagnosed why the push was rejected (GitLab had
+auto-initialized the project with a placeholder README, an
+unrelated history) and why a force-push was blocked (GitLab's
+branch protection on main); at my choice, Claude merged the
+placeholder README in instead and pushed the result to both
+remotes.
+
+I then asked whether someone viewing the GitLab repo could find
+my GitHub from it. Claude checked the actual commit history and
+found a real issue I hadn't noticed myself: two of three commits
+had the author name "Blotjarl" -- my literal GitHub username --
+visible in plain text. I made my GitHub repo private myself as a
+first step, then decided to abandon the GitLab mirror entirely
+rather than rewrite history, and to make the rest of my GitHub
+projects private as the real fix. Claude removed the now-unused
+GitLab remote once I'd decided that.
+
+---------------------------------------------------------------
+Spring Boot project setup & Flyway wiring
+---------------------------------------------------------------
+I chose Java 25 (LTS) and Spring Boot 4.2.0 (stable, not the
+4.2.1-SNAPSHOT) myself, after Claude explained the LTS-vs-interim
+and stable-vs-SNAPSHOT tradeoffs (D21, D22). I chose YAML over
+.properties myself after a similar explanation (D23). I generated
+the actual Spring Boot project via Spring Initializr myself,
+twice -- the first attempt had a naming typo
+("pricing-score-service") and was unzipped into a subfolder;
+Claude caught both on review, and I regenerated it correctly.
+
+Claude installed JDK 25 (Eclipse Temurin) via winget after I
+approved it, and diagnosed a JAVA_HOME/PATH propagation issue
+(the same root cause as the earlier Postgres PATH problem) when
+Maven couldn't find it even in a fresh terminal, giving me a
+session-scoped workaround. Claude also flagged several pom.xml
+dependency entries as possibly wrong based on what it knew of
+Spring Boot's conventions; building the project proved those
+entries were actually fine, and Claude was upfront that Spring
+Boot 4.2 is newer than what it could verify confidently -- a case
+of it flagging a real uncertainty rather than asserting past what
+it knew, which turned out not to be a bug.
+
+I moved V1__init_schema.sql into Flyway's expected folder myself,
+and typed the application.yaml datasource/JPA config in myself
+based on Claude's explanation of each setting (particularly why
+ddl-auto must be validate, not update, given D24). Claude wiped
+pricing_core via psql at my request so Flyway could apply the
+migration cleanly. I started the app myself; Claude verified it
+was actually running and that Flyway had genuinely applied the
+migration (checking the port, the tables, and Flyway's own
+flyway_schema_history record), rather than just trusting that it
+had worked.
+
+---------------------------------------------------------------
 (entries continue below as the project progresses)
 ---------------------------------------------------------------

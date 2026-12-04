@@ -432,3 +432,75 @@ Why: Better fit for the multiple environment profiles planned
 JPA, Flyway, logging). Tradeoff: YAML's indentation-sensitivity
 is a real source of subtle bugs that .properties doesn't have.
 
+---------------------------------------------------------------
+D24. Hibernate schema management mode (ddl-auto)
+---------------------------------------------------------------
+Decision: ddl-auto: validate -- Hibernate checks entities against
+the schema Flyway already created; it never creates or alters
+the schema itself.
+
+Options considered:
+  - validate (check only)                                [CHOSEN]
+  - update (Hibernate auto-alters the schema to match entities)
+  - create / create-drop (Hibernate recreates the schema from
+    entities every run)
+  - none (no checking at all)
+
+Why: Keeps Flyway as the single source of truth for schema
+changes, matching the migration-based design principle. Hibernate
+auto-DDL has no way to express several things this schema
+actually needs -- the native Postgres ENUM types, the partial
+unique index (D20), the CHECK guardrails -- letting it manage the
+schema would silently produce something simpler and wrong.
+
+---------------------------------------------------------------
+D25. Database credential handling in application.yaml
+---------------------------------------------------------------
+Decision: `${DB_PASSWORD:price}` -- reads an actual environment
+variable if one is set, falls back to the local dev password
+otherwise.
+
+Options considered:
+  - Hardcoded plaintext value in the committed file
+  - Environment-variable placeholder with a local fallback
+    default                                               [CHOSEN]
+  - Full externalized secrets management (vault, gitignored
+    profile-specific file), no fallback at all
+
+Why: Keeps the "config is externalized, no hardcoded credentials"
+design principle honest -- a real deployment overrides
+DB_PASSWORD with no code change -- while staying simple for a
+single low-stakes local dev password. Full secrets management
+was judged as over-engineering for this one value at this stage.
+
+---------------------------------------------------------------
+D26. Foreign key representation in the Price entity
+---------------------------------------------------------------
+Decision: Raw UUID fields (productId, storeId), not @ManyToOne
+relationships.
+
+Options considered:
+  - Raw UUID fields                                      [CHOSEN]
+  - @ManyToOne relationships to Product/Store
+
+Why: More explicit control; avoids LazyInitializationException
+entirely; scales better by not defaulting to eager-loading the
+full related object on every read; more predictable behavior with
+no hidden/automatic queries. Matches what the service layer
+actually needs -- mostly just the id itself for locking,
+validation, and filtering, not a navigable object graph.
+
+---------------------------------------------------------------
+D27. Enum column mapping strategy
+---------------------------------------------------------------
+Decision: @JdbcTypeCode(SqlTypes.NAMED_ENUM) for actor_type and
+status_type.
+
+Options considered:
+  - @JdbcTypeCode(SqlTypes.NAMED_ENUM)                    [CHOSEN]
+  - PGJDBC stringtype=unspecified driver setting
+
+Why: A clean, built-in Hibernate mechanism scoped to just the
+enum columns, rather than a connection-wide change to how the
+Postgres driver handles every string parameter.
+
