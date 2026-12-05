@@ -611,3 +611,29 @@ deliberate, stricter line drawn for the remaining layers so the
 authorship claim stays accurate. Documented in detail in
 AIUsage.txt.
 
+---------------------------------------------------------------
+D33. ADMIN and POS actor permission model (aspirational)
+---------------------------------------------------------------
+Decision: Added ADMIN and POS to the actor_type enum and the
+Actor enum, intended for the following access model if I get to
+implementing it:
+  - ADMIN: can create products and stores, and can create and
+    read prices -- the most access of any actor.
+  - POS: read-only on prices, no write access at all.
+  - MERCHANT and MARKDOWN_JOB (existing, D4): can both read and
+    write (change) prices, no product/store management.
+
+Options considered:
+  - Leave the actor set at MERCHANT/MARKDOWN_JOB only, revisit
+    only if an admin-role feature actually gets built
+  - Add ADMIN and POS to the enum now, matching the access model
+    above, even without enforcement logic yet         [CHOSEN]
+
+Why: Captures the intended permission model while it's fresh,
+ties directly to D30's admin-role stretch goal and requirement 11
+(seeding from multiple actor types). Not yet enforced anywhere --
+no authorization checks exist in the controller/service layer, and
+I may not get to implementing that enforcement given time left
+this week. The enum values exist now; the access rules they imply
+are a design intent, not working code yet.
+
