@@ -10,4 +10,6 @@ import com.marshall.pricing_core_service.domain.Product;
 public interface ProductRepository extends JpaRepository<Product, UUID> {
 
     Optional<Product> findBySku(String sku);
+    Optional<UUID> findIdBySku(String sku);
+
 }

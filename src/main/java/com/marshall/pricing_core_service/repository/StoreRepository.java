@@ -10,4 +10,5 @@ import com.marshall.pricing_core_service.domain.Store;
 public interface StoreRepository extends JpaRepository<Store, UUID> {
 
     Optional<Store> findByStoreNumber(String StoreNumber);
+    Optional<UUID> findIdByStoreNumber(String StoreNumber);
 }

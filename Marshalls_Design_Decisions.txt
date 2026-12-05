@@ -637,3 +637,36 @@ I may not get to implementing that enforcement given time left
 this week. The enum values exist now; the access rules they imply
 are a design intent, not working code yet.
 
+---------------------------------------------------------------
+D34. effective_to: NOT NULL (every price has a concrete end)
+---------------------------------------------------------------
+Decision: prices.effective_to is NOT NULL. Every price submission
+must include a concrete end date -- there is no "open-ended,
+indefinite" price represented as a null. Supersedes D20's
+mechanism (the partial unique index on effective_to IS NULL no
+longer applies, since effective_to can never be null); D20's
+underlying goal -- at most one current price per product+store --
+still stands and needs a new enforcement mechanism (in progress,
+likely a database exclusion constraint on a time-range overlap --
+see the ongoing overlap-prevention discussion, not yet logged as
+its own decision since the mechanism isn't settled).
+
+Options considered:
+  - Nullable effective_to representing "open-ended/current," with
+    D20's partial unique index enforcing at most one such row per
+    key (original approach)
+  - NOT NULL effective_to; every price has a known, concrete end
+    date                                                 [CHOSEN]
+
+Why: In a real retail environment, price changes are planned
+ahead of time (a markdown starts and ends on known dates, a
+merchant override has a defined window), not submitted as
+"effective forever until further notice." Modeling every price as
+having a concrete end keeps the domain honest to how retail
+pricing actually works, rather than optimizing the schema for an
+ad hoc "set it and forget it" use case that isn't the primary
+scenario this service needs to support. It also removes an entire
+class of null-handling logic (every query, check, and index that
+previously had to special-case "or effective_to IS NULL") in
+exchange for requiring every caller to supply a real end date.
+

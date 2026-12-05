@@ -25,15 +25,14 @@ CREATE TABLE prices (
     price NUMERIC(10, 2) NOT NULL CHECK (price >= 0),
     cost_at_submission NUMERIC(10, 2) NOT NULL CHECK (cost_at_submission >= 0),
     effective_from TIMESTAMPTZ NOT NULL,
-    effective_to TIMESTAMPTZ,
+    effective_to TIMESTAMPTZ NOT NULL,
     actor actor_type NOT NULL,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (product_id, store_id, effective_from),
-    CHECK (effective_to IS NULL OR effective_to > effective_from)
+    CHECK (effective_to > effective_from)
 );
 
--- At most one currently-open (no end date) price per product+store (D20).
-CREATE UNIQUE INDEX idx_prices_one_open_per_key ON prices (product_id, store_id) WHERE effective_to IS NULL;
+
 
 -- =====================================================================
 -- Design decisions reflected in this schema
@@ -78,16 +77,22 @@ CREATE UNIQUE INDEX idx_prices_one_open_per_key ON prices (product_id, store_id)
 -- independent of the application-level row + advisory locking (D3)
 -- that handles the general overlap-prevention logic.
 
--- At most one open price per key (D20): a partial unique index
--- blocks two rows for the same (product_id, store_id) both having
--- effective_to IS NULL. The app's truncate-then-insert flow (D2, D3)
--- is meant to prevent this in the first place; this index is a
--- database-enforced backstop, same philosophy as D11.
+-- No open-ended prices (D34): effective_to is NOT NULL -- every
+-- price submission must carry a concrete end date, matching how
+-- retail price changes are actually planned ahead of time rather
+-- than submitted as "effective indefinitely." This supersedes
+-- D20's original mechanism (a partial unique index on
+-- effective_to IS NULL), which no longer applies since
+-- effective_to can never be null. D20's underlying goal -- at
+-- most one current price per product+store -- still needs a
+-- replacement enforcement mechanism (overlap prevention across
+-- all rows for a key, not just open-ended ones); not yet added to
+-- this schema.
 
 -- Data integrity guardrails: CHECK (price >= 0), CHECK
--- (cost_at_submission >= 0), and CHECK (effective_to IS NULL OR
--- effective_to > effective_from) catch nonsensical rows at the
--- database level even if application code has a bug.
+-- (cost_at_submission >= 0), and CHECK (effective_to >
+-- effective_from) catch nonsensical rows at the database level
+-- even if application code has a bug.
 
 -- Actor tracking (D4, D10): actor_type is a constrained enum
 -- (MERCHANT, MARKDOWN_JOB for now), not a free-text column or a
@@ -126,4 +131,11 @@ CREATE UNIQUE INDEX idx_prices_one_open_per_key ON prices (product_id, store_id)
 -- Not explicitly tested (same pattern as checks 4 and 8, just on
 -- stores instead of products): stores.store_number UNIQUE, and
 -- ON DELETE RESTRICT on prices.store_id.
+--
+-- NOTE: checks 6 and 7 above were verified against an earlier
+-- version of this schema -- effective_to was nullable at the time,
+-- and actor_type only had MERCHANT/MARKDOWN_JOB. Since D34
+-- (effective_to NOT NULL) and the ADMIN/POS actor additions, these
+-- two have not been re-verified by hand against the current
+-- schema.
 

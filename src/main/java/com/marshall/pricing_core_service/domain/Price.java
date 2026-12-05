@@ -40,7 +40,7 @@ public class Price {
     @Column(name = "effective_from", nullable = false)
     private Instant effectiveFrom;
 
-    @Column(name = "effective_to")
+    @Column(name = "effective_to", nullable = false)
     private Instant effectiveTo;
 
     @Enumerated(EnumType.STRING)
@@ -56,12 +56,13 @@ public class Price {
     }
 
     public Price(UUID productId, UUID storeId, BigDecimal price, BigDecimal costAtSubmission,
-            Instant effectiveFrom, Actor actor) {
+            Instant effectiveFrom, Instant effectiveTo, Actor actor) {
         this.productId = productId;
         this.storeId = storeId;
         this.price = price;
         this.costAtSubmission = costAtSubmission;
         this.effectiveFrom = effectiveFrom;
+        this.effectiveTo = effectiveTo;
         this.actor = actor;
     }
 
