@@ -1,5 +1,6 @@
 CREATE TYPE actor_type AS ENUM ('MERCHANT', 'MARKDOWN_JOB', 'ADMIN', 'POS');
 CREATE TYPE status_type AS ENUM ('ACTIVE', 'DISCONTINUED');
+CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 CREATE TABLE products (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -29,7 +30,12 @@ CREATE TABLE prices (
     actor actor_type NOT NULL,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (product_id, store_id, effective_from),
-    CHECK (effective_to > effective_from)
+    CHECK (effective_to > effective_from),
+    EXCLUDE USING GIST (
+        product_id WITH =,
+        store_id WITH =,
+        tstzrange(effective_from, effective_to) WITH &&
+    )
 );
 
 
@@ -83,11 +89,20 @@ CREATE TABLE prices (
 -- than submitted as "effective indefinitely." This supersedes
 -- D20's original mechanism (a partial unique index on
 -- effective_to IS NULL), which no longer applies since
--- effective_to can never be null. D20's underlying goal -- at
--- most one current price per product+store -- still needs a
--- replacement enforcement mechanism (overlap prevention across
--- all rows for a key, not just open-ended ones); not yet added to
--- this schema.
+-- effective_to can never be null.
+
+-- No overlapping price windows (D36): the EXCLUDE USING GIST
+-- constraint on prices blocks any two rows for the same
+-- product_id+store_id from having overlapping effective_from/
+-- effective_to ranges -- this is D20's underlying goal (at most
+-- one current price per product+store), generalized to reject
+-- any overlap, not just a second open-ended row. The btree_gist
+-- extension (line 3) is required for a GiST index to support the
+-- plain equality comparisons (product_id, store_id) alongside the
+-- tstzrange overlap operator (&&) in the same constraint. This is
+-- the database-enforced backstop behind D35's service-layer
+-- reject-all-overlaps rule, same philosophy as D11's duplicate-
+-- submission safeguard.
 
 -- Data integrity guardrails: CHECK (price >= 0), CHECK
 -- (cost_at_submission >= 0), and CHECK (effective_to >
@@ -138,4 +153,22 @@ CREATE TABLE prices (
 -- (effective_to NOT NULL) and the ADMIN/POS actor additions, these
 -- two have not been re-verified by hand against the current
 -- schema.
+
+-- =====================================================================
+-- Manual verification of the EXCLUDE constraint (D36), via the
+-- running application rather than raw SQL (2026-12-05)
+-- =====================================================================
+--   1. A baseline price insert for a product+store succeeds (201).
+--   2. A second price for the same product+store, genuinely
+--      overlapping the first one's window, is rejected by the
+--      constraint (surfaces today as an unhandled 500 -- no
+--      exception handler yet maps a constraint violation to a
+--      clean response).
+--   3. A price starting exactly when another one for the same
+--      product+store ends succeeds (201) -- confirms tstzrange's
+--      default [start, end) bounds treat "touching" windows as
+--      non-overlapping, not as a collision.
+--   4. An identical window for a different product+store succeeds
+--      (201) -- confirms the constraint is scoped per product+
+--      store key, not a global lock.
 

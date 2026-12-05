@@ -399,5 +399,74 @@ actual business logic, controller, and repository code written by
 me throughout.
 
 ---------------------------------------------------------------
+Database-level overlap enforcement: EXCLUDE USING GIST (D36)
+---------------------------------------------------------------
+I asked Claude to help write the JPA query for detecting overlap
+directly; Claude declined, since the overlap predicate is the
+exact business rule D32 draws its stricter line around, and
+instead taught the general concept (two ranges [a,b) and [c,d)
+overlap iff a < d AND c < b -- plain interval math, not specific
+to this schema) and the separation-of-concerns question I asked
+afterward (should this live in the service, repository, or
+database layer), which Claude answered by pointing to my own
+already-logged D11/D20 philosophy (app layer is primary
+enforcement, database is the backstop) rather than inventing a
+new answer. I designed and wrote the actual EXCLUDE USING GIST
+constraint myself. Claude explained what CREATE EXTENSION
+btree_gist does (lets a GiST index support plain equality
+operators on ordinary columns alongside a range-overlap operator
+in the same constraint) and confirmed EXCLUDE's multi-column
+semantics are AND-combined, which I used to verify my own
+`product_id WITH =, store_id WITH =, tstzrange(...) WITH &&`
+construction was semantically correct before fixing its syntax.
+
+Claude caught two real syntax bugs by reading the file (a missing
+comma between the CHECK and EXCLUDE clauses, and `product_id AND
+store_id WITH =` instead of separate WITH clauses) -- both fixed
+by me. Getting it actually running also surfaced two more runtime
+problems neither of us caught by reading alone:
+
+- Editing V1__init_schema.sql again triggered the same Flyway
+  checksum mismatch as the D34 change; I wiped the local database
+  again to reapply cleanly (Claude attempted to run this wipe
+  itself this time but was blocked by a permission guard on using
+  database credentials directly, so I ran it myself from the
+  instructions given before).
+- A genuinely new error once Flyway tried to actually run the
+  fixed migration: "permission denied to create extension
+  btree_gist," because the pricing_app role (which both runs
+  Flyway migrations and serves the app at runtime, per the single-
+  role setup noted in D19) had enough privilege to create tables
+  but not to create an extension, which needs database-level
+  CREATE. Claude diagnosed this from the stack trace and had me
+  grant that one privilege to pricing_app as the postgres
+  superuser, rather than designing around it.
+
+I then designed and ran four test cases against the live,
+running application (not raw SQL) to prove the constraint actually
+works: a baseline insert, a genuinely overlapping second price for
+the same product+store (correctly rejected, surfacing as an
+unhandled 500 for now), a back-to-back non-overlapping window for
+the same product+store (correctly accepted, confirming tstzrange's
+default touching-is-not-overlapping boundary behavior), and an
+identical window for a different product+store (correctly
+accepted, confirming per-key scoping). The fourth case initially
+failed with the same "could not find store" error we'd already
+diagnosed once before, which momentarily looked like a new bug --
+turned out to just be a seed-data sequencing gap (the test store
+row wasn't actually committed/present yet the first time I ran
+that case), not an issue with the constraint itself. Claude asked
+me to check for an uncommitted transaction and then for whitespace/
+encoding issues in the stored value before concluding it was
+simply stale timing, rather than guessing at a cause neither of us
+had confirmed.
+
+At my request, Claude logged this as D36 and updated
+V1__init_schema.sql's comments (replacing D34's "not yet added to
+this schema" note with the actual constraint explanation, and
+adding the four test results to a new manual-verification block)
+-- again, comments only, not the constraint itself.
+
+---------------------------------------------------------------
 (entries continue below as the project progresses)
 ---------------------------------------------------------------

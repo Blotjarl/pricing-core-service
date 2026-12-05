@@ -705,3 +705,51 @@ also reaffirmed the D32 authorship boundary: Claude raised these
 open questions and reviewed the chosen plan for edge cases, but
 did not propose the options or design the resolution itself.
 
+---------------------------------------------------------------
+D36. Overlap-prevention mechanism: GiST exclusion constraint
+---------------------------------------------------------------
+Decision: Add a database-level EXCLUDE USING GIST constraint on
+prices (product_id WITH =, store_id WITH =, tstzrange(effective_
+from, effective_to) WITH &&), backed by the btree_gist extension.
+This replaces D20's old mechanism (a partial unique index on
+effective_to IS NULL, retired by D34) as the database-enforced
+backstop behind D35's reject-all-overlaps rule.
+
+Options considered:
+  - No database-level backstop; rely solely on the service layer's
+    overlap check before insert
+  - EXCLUDE USING GIST with btree_gist, enforcing no two rows for
+    the same product_id+store_id with overlapping effective_from/
+    effective_to ranges                              [CHOSEN]
+
+Why: Matches the same philosophy already established by D11 and
+D20 -- the application layer is the primary place overlap
+rejection happens (the service-layer check from D35), but the
+database should still be able to reject bad data on its own if
+that application logic ever has a bug, rather than silently
+allowing corrupted history. An exclusion constraint is the
+standard Postgres mechanism for "no two rows may both satisfy
+these conditions simultaneously," generalizing a unique constraint
+from equality to a range-overlap operator.
+
+Verified by hand against a running instance: a baseline price
+insert succeeds; a second price for the same product+store with a
+genuinely overlapping window is rejected by the constraint
+(surfacing today as an unhandled 500, since no exception handler
+yet translates a database constraint violation into a clean
+response); a price starting exactly when another ends for the
+same product+store succeeds, confirming tstzrange's default
+[start, end) boundary semantics treat "touching" as non-
+overlapping; and an identical window for a different product+store
+succeeds, confirming the constraint is scoped per-key rather than
+global. Claude explained what the btree_gist extension and the
+EXCLUDE syntax do, caught two syntax bugs (a missing comma, and
+`product_id AND store_id WITH =` instead of separate WITH clauses)
+and confirmed the AND-combination semantics of multi-column
+EXCLUDE constraints, but the constraint itself was designed and
+written by me; running the verification above required granting
+the pricing_app role CREATE privilege on the database (it hadn't
+needed database-level CREATE before, only enough to create
+tables), which Claude diagnosed from the Flyway/Postgres
+permission-denied error.
+
