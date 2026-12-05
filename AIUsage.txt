@@ -286,5 +286,118 @@ and a PriceService.createPrice(...) call with no matching method
 yet) without fixing any of them. I'm fixing these myself.
 
 ---------------------------------------------------------------
+Overlap-resolution design question: reaffirming the D32 boundary
+---------------------------------------------------------------
+While scoping how to handle a new price overlapping an existing
+future price, I asked Claude to propose a set of candidate
+solutions, the same pattern used for entity-layer decisions like
+D26/D27. Claude declined, pointing out that the overlap-resolution
+rule is core service-layer business logic -- the exact territory
+D32 draws a stricter line around, not a framework/mapping choice
+like the entity-layer tradeoffs. I was given an explicit choice
+(keep D32's strict line and get Socratic questions instead of
+proposed solutions, or treat it like the entity-layer pattern) and
+chose to keep the strict line. Claude then asked me guiding
+questions (what counts as "historical," whether the fix needs two
+requests or one, who actually causes these conflicts, whether a
+real caller ever observes a sub-instant gap) rather than proposing
+answers. I landed on rejecting all overlaps for now and adding
+separate deletePrice/changePrice methods, deferring a
+truncate-on-create flag until the simpler path works end to end.
+Claude reviewed that plan for edge cases (does it match D16/D2,
+who's allowed to set such a flag, what exactly gets returned on
+rejection) without proposing the design itself.
+
+---------------------------------------------------------------
+CreatePriceRequest, PriceResponse DTOs, and the no-null
+effectiveTo decision (D34)
+---------------------------------------------------------------
+I wrote both DTOs myself, iterating across several rounds. Claude
+reviewed by actually running `mvnw compile` each time rather than
+eyeballing the files, and caught real bugs: a missing semicolon
+and missing record body, zero imports, an `@Notnull` typo
+(lowercase n), and a `productName`/`storeName` field mismatch
+against what ProductRepository/StoreRepository could actually look
+up (fixed to `sku`/`storeNumber`). Claude also asked whether
+`costAtSubmission` being a client-supplied request field was
+deliberate, given it undermines the margin-floor check if the
+client controls both sides of that comparison -- I agreed and
+removed it, realizing the service should snapshot the product's
+own cost instead; Claude explained that this was something the
+service layer could already do by calling the repository, not a
+new concept.
+
+I separately decided that every price needs a concrete
+`effective_to` -- no null/open-ended prices -- reasoning that real
+retail price changes are planned ahead of time rather than
+submitted as "effective until further notice." Claude flagged the
+ripple effects this would have (D20's partial unique index relies
+on nulls existing; the entity, the CHECK constraint, and
+requirements.md's wording all assumed nullable effective_to) but
+did not design the replacement mechanism. At my request, Claude
+logged this as D34 and updated the now-stale comments in
+V1__init_schema.sql (the D20 explanation, the data-integrity
+guardrail summary, and a note flagging that two of the manual
+verification checks were tested against the old nullable version
+and haven't been re-verified) -- Claude only touched comments, not
+the actual DDL, which I had already changed myself.
+
+---------------------------------------------------------------
+Wiring createPrice end to end: bugs found by running the app, not
+just compiling it
+---------------------------------------------------------------
+I wrote the real `createPrice` body, `CouldNotFindException`, and
+the `findIdBySku`/`findIdByStoreNumber`/`findCostBySku` repository
+methods myself. Claude's review process shifted here from just
+compiling to actually running the app and sending real requests,
+since several of these bugs only show up at runtime:
+
+- A Flyway checksum mismatch after I edited V1__init_schema.sql
+  (for D34) following an earlier `mvnw spring-boot:run`, since
+  Flyway had already recorded a checksum for the old version.
+  Claude explained the three real options (flyway repair, wipe and
+  reapply, or a new versioned migration) and why repair specifically
+  would have been wrong here (it only updates the checksum
+  bookkeeping, not the actual table structure, which would have
+  left the live schema still nullable). I chose to wipe the local
+  dev database and let Flyway reapply cleanly.
+- A variable-naming collision (local `Price price` colliding with
+  the `BigDecimal price` parameter) and a dropped constructor
+  parameter (Price's constructor accepted `effectiveTo` but never
+  assigned it) -- both explained by Claude, fixed by me.
+- A genuine runtime bug Claude couldn't have caught by reading
+  alone: `findIdBySku`'s name promised a projected UUID, but Spring
+  Data's method-name query derivation doesn't support that --
+  `Id` isn't a recognized keyword, so it silently generated the
+  same query as `findBySku` and returned a full `Product`, which
+  then failed to cast to UUID at request time. Claude explained
+  why (how Spring Data actually parses derived-query method names)
+  and gave two legitimate fixes -- an explicit `@Query` projection,
+  or dropping the method and calling `.getId()` on the full entity
+  -- and I chose the `@Query` approach. I then wrote the same
+  pattern for `findCostBySku` and `findIdByStoreNumber` myself; the
+  first version of the Store one had a missing query alias and a
+  wrong field-name capitalization (`s.Id` instead of `s.id`), which
+  I found and fixed myself after Claude pointed out the category of
+  mistake on the Product version.
+- Throughout this, Claude ran the actual `mvnw clean compile` /
+  `spring-boot:run` commands and sent real HTTP requests (via
+  `curl`, mirroring my own `.http` file in
+  src/main/java/.../testing/requests.http) when I asked it to
+  verify things, since it doesn't have access to my own terminal
+  session -- it reported real compiler/server output and HTTP
+  responses rather than predicting what they'd say, and asked me to
+  paste my terminal's stack traces when it couldn't see them
+  itself (e.g. the Postgres credential check it attempted was
+  blocked by a permission guard, so I ran that part myself).
+
+End result: a real `POST /api/v1/prices` returns 201 with a
+correctly resolved productId/storeId, a server-derived
+costAtSubmission, and all submitted fields echoed back -- the
+first fully working end-to-end slice of this service, with the
+actual business logic, controller, and repository code written by
+me throughout.
+
+---------------------------------------------------------------
 (entries continue below as the project progresses)
 ---------------------------------------------------------------

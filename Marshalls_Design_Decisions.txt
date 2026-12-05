@@ -670,3 +670,38 @@ class of null-handling logic (every query, check, and index that
 previously had to special-case "or effective_to IS NULL") in
 exchange for requiring every caller to supply a real end date.
 
+---------------------------------------------------------------
+D35. createPrice overlap handling: reject-all vs. auto-adjust
+---------------------------------------------------------------
+Decision: createPrice rejects any submission that overlaps an
+existing price for the same product+store. No automatic
+truncation or adjustment happens on create. Separate deletePrice
+and changePrice methods will be added as the explicit correction
+path -- a caller clears or adjusts the conflicting window first,
+then resubmits. A `truncatePriorPrice`-style flag on createPrice
+that auto-adjusts neighboring windows is deferred until
+deletePrice/changePrice exist and work end to end.
+
+Options considered:
+  - A `truncate` boolean on createPrice: true auto-adjusts the
+    windows before and after the new price to fit it in; false
+    rejects with the conflicting timestamps
+  - Reject all overlaps unconditionally; add deletePrice and
+    changePrice as the correction path; revisit an auto-adjust
+    flag later, after the simpler path is solid    [CHOSEN]
+
+Why: The truncate-boolean idea raised real unresolved questions
+during design review -- whether it should be allowed to touch an
+already-historical record (contradicting D2's existing exception),
+how it should behave when it overlaps more than one neighboring
+record, and whether either actor (D4) should be able to silently
+override the other's scheduled price just by setting a flag
+(tension with requirement 7's "can't be auto-resolved by
+truncation" rejection case). Rejecting all overlaps keeps
+createPrice's semantics simple and matches Feature 7 as already
+written, and gives an explicit, auditable action (delete or
+change) for resolving a conflict instead of an implicit one. This
+also reaffirmed the D32 authorship boundary: Claude raised these
+open questions and reviewed the chosen plan for edge cases, but
+did not propose the options or design the resolution itself.
+

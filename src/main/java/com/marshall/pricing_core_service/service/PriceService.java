@@ -39,8 +39,7 @@ public class PriceService {
         BigDecimal price,
         Actor actor,
         Instant effectiveFrom,
-        Instant effectiveTo
-        )
+        Instant effectiveTo)
     {
         /*
         priceRepository.acquireTableLock(Prices);
@@ -52,11 +51,17 @@ public class PriceService {
         }
         */
 
-        UUID productId = productRepository.findIdBySku(sku);
+        UUID productId = productRepository
+                .findIdBySku(sku)
+                .orElseThrow(() -> new CouldNotFindException("Could not find Id with SKU"));
 
-        UUID storeId = storeRepository.findIdByStoreNumber(storeNumber);
+        UUID storeId = storeRepository
+                .findIdByStoreNumber(storeNumber)
+                .orElseThrow(() -> new CouldNotFindException("Could not find Id with Store Number"));
 
-        BigDecimal costAtSubmission = productRepository.findCostBySku(sku);
+        BigDecimal costAtSubmission = productRepository
+                .findCostBySku(sku)
+                .orElseThrow(() -> new CouldNotFindException("Could not find Cost with SKU"));
 
         Price newPrice = new Price(productId, storeId, price, costAtSubmission, effectiveFrom, effectiveTo, actor);
         return priceRepository.save(newPrice);

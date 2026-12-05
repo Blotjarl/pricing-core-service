@@ -1,0 +1,12 @@
+### Create a price
+POST http://localhost:8080/api/v1/prices
+Content-Type: application/json
+
+{
+  "sku": "ABC123",
+  "storeNumber": "001",
+  "price": 5.00,
+  "actor": "MERCHANT",
+  "effectiveFrom": "2026-01-01T00:00:00Z",
+  "effectiveTo": "2026-02-01T00:00:00Z"
+}
