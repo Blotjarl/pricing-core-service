@@ -544,3 +544,70 @@ Product/Store. Can be renamed later once the service layer's real
 usage makes the tradeoff concrete, rather than deciding on it in
 the abstract now.
 
+---------------------------------------------------------------
+D30. Product/store creation: seed-script-only vs. real API
+     feature
+---------------------------------------------------------------
+Decision: Seed-script-only for now -- no API endpoints for
+creating or managing products/stores. Revisit as a future
+enhancement (a new admin role/actor) if time allows.
+
+Options considered:
+  - Seed-script-only, no creation API          [CHOSEN FOR NOW]
+  - Real API endpoints for creating/managing products/stores,
+    gated behind a new admin actor/role
+
+Why: Keeps controller scope limited to pricing behaviors matching
+D4's actors (merchant, markdown job), both price-submitting roles,
+not product/store-creating ones. Introducing an admin role later
+is a natural, well-scoped stretch goal that demonstrates
+role-based engineering thinking if time allows.
+
+---------------------------------------------------------------
+D31. Build order for controller/service/repository layers
+---------------------------------------------------------------
+Decision: Controllers first, written against stubbed services;
+repository query methods grown on demand as the service layer
+reveals what it actually needs, rather than designed upfront.
+
+Options considered:
+  - Repository-first, then service, then controller
+  - Service-first (business logic), then controller, then
+    repository as needed
+  - Controller-first against stubbed services, repository grown
+    on demand                                            [CHOSEN]
+
+Why: Starting from the controller forces the shape of what a
+caller actually needs (request/response DTOs, status codes per
+outcome) before any business logic gets written, which keeps the
+service layer honest to real usage instead of speculative design.
+Repository methods are cheap to add later and are clearer once a
+concrete service-layer need (e.g. the locking query for D3) exists
+to write them against.
+
+---------------------------------------------------------------
+D32. AI involvement boundary for controller/service/repository
+     layers
+---------------------------------------------------------------
+Decision: For the controller, service, and repository layers, AI
+assistance is restricted to teaching/explaining concepts and
+reviewing/diagnosing code already written -- no AI-generated or
+AI-designed implementation code, unlike the entity layer (where
+Product.java/Store.java/Price.java were generated directly at my
+request).
+
+Options considered:
+  - Same collaboration pattern as the entity layer (AI generates
+    final files at my request after I iterate on a draft)
+  - Teach/review-only: I write all code myself; AI explains
+    terminology, reviews for bugs, and diagnoses compiler errors,
+    but never writes or edits these files directly     [CHOSEN]
+
+Why: I want to be able to honestly say in the H-E-B interview that
+I personally wrote the API and service-layer business logic,
+without it being AI-generated or AI-designed. The entity layer
+was explicitly collaborative and is logged as such; this is a
+deliberate, stricter line drawn for the remaining layers so the
+authorship claim stays accurate. Documented in detail in
+AIUsage.txt.
+

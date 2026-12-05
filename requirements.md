@@ -19,7 +19,8 @@ A backend service that stores and serves product prices across multiple stores, 
 9. Return clear, consistent error responses when a submission is rejected, including the specific reason.
 10. Support multiple stores independently — the same product can have a different price, schedule, and history at each store.
 11. Provide a way to seed/simulate submissions from multiple types of actors (e.g., a markdown job, a merchant override) to realistically exercise the rules above.
-12. *(Stretch)* A simple read-only frontend to browse current prices, price history, and scheduled future prices for a product/store, and possibly basic analysis (e.g., how often a product's price changes, average markdown depth).
+12. Allow a product or store to be marked inactive/discontinued (a status flag) rather than deleted — price history is preserved regardless, and deleting a product/store with any price history is blocked outright (D13).
+13. *(Stretch)* A simple read-only frontend to browse current prices, price history, and scheduled future prices for a product/store, and possibly basic analysis (e.g., how often a product's price changes, average markdown depth).
 
 ## Explicitly out of scope for week one
 - Real authentication/authorization (actors are self-reported identifiers for now, not verified logins).
@@ -27,11 +28,13 @@ A backend service that stores and serves product prices across multiple stores, 
 - Deployment to actual cloud infrastructure (local Docker only, if time allows).
 - Full bitemporal history / corrections-of-corrections tracking (only effective time + basic audit timestamps).
 - Channel-specific pricing (online vs. in-store) -- one price per product+store, no channel dimension.
+- Creating or managing products/stores via the API -- seed-script only for now (D30).
 
 ## Future enhancements (not week one, but designed to accommodate)
 - **Mid-window split with auto-resume**: allow a price submitted inside an existing window (e.g. days 3–7 inside an existing 1–10 window) to split the original record into pieces and automatically resume the original price afterward, instead of being rejected outright. (D16)
 - **Stale-price flagging**: when a scheduled price's end date passes with nothing new scheduled, return the last known price with a staleness flag/warning instead of resolving to no current price at all. (D17)
 - **Migration/runtime role split**: separate a migration role that owns the tables and runs Flyway from a narrower runtime role with only SELECT/INSERT/UPDATE/DELETE and no ability to alter or drop anything, rather than one role doing both. (D19)
+- **Admin role for product/store management**: a new actor/role that can create and manage products/stores directly via the API, rather than only through the seed script -- a natural, well-scoped stretch goal if time allows. (D30)
 
 ## Testing plan (scoped for later, once the Spring app exists)
 

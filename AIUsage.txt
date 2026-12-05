@@ -226,5 +226,65 @@ revisitable later (D29). I reviewed both files and had no further
 questions before approving them as complete.
 
 ---------------------------------------------------------------
+Authorship boundary set for controller/service/repository layers
+---------------------------------------------------------------
+Before starting this layer, I asked Claude directly whether I
+could honestly claim in the H-E-B interview to have hand-written
+the API and service-layer business logic without Claude generating
+or designing it, and how to make that true given the time left.
+We agreed on an explicit rule going forward (logged as D32):
+Claude does not write or edit controller/service/repository code.
+It explains concepts I ask about, reviews code I've written, and
+diagnoses compiler/runtime errors -- but the code itself is mine.
+This is a stricter line than the entity layer, where I asked
+Claude to generate finished files directly (Store.java, Price.java)
+after iterating with it -- that collaboration is documented above
+and was not hidden or redone under the new rule, it just doesn't
+apply going forward.
+
+---------------------------------------------------------------
+Repository layer: ProductRepository, StoreRepository,
+PriceRepository
+---------------------------------------------------------------
+I wrote all three repository interfaces myself. I pasted an
+illustrative ProductRepository snippet from chat that was never a
+complete file, which left it with zero import statements; Claude
+diagnosed the cause (I'd copied a conceptual example, not a full
+file) and explained exactly what imports were needed and why
+Product requires a cross-package import, but did not edit the
+file -- I added the imports myself. I also asked Claude to explain
+what the <Product, UUID> generic parameters on JpaRepository mean.
+StoreRepository and PriceRepository I wrote from scratch following
+the same pattern once I understood it; Claude did not touch either
+file.
+
+---------------------------------------------------------------
+Service layer: PriceService.java (stub)
+---------------------------------------------------------------
+I wrote the initial stub myself: @Service annotation, constructor
+injection of all three repositories. Claude has not written or
+edited this file. Per D31, this stub exists so the controller can
+be built against it before any real business logic is written;
+the actual D2/D3/D6 logic is still to come and remains mine to
+write under the D32 boundary.
+
+---------------------------------------------------------------
+Controller layer: PriceController.java (in progress)
+---------------------------------------------------------------
+I'm writing this myself, using my own earlier AI-generated
+"pizzaapp" project (October, unrelated to this one) as a reference
+for Spring MVC patterns. Claude explained terminology I asked
+about as I encountered it -- @RestController, @RequestMapping,
+@Valid, @RequestBody, ResponseEntity<T> -- without writing any
+controller code itself. When I asked Claude to check my work,
+Claude ran `mvnw compile` and reported the actual compiler output
+rather than eyeballing the file, then separately read through the
+method body and flagged issues by line number (a missing
+semicolon, a lowercase `responseEntity` where it should reference
+the ResponseEntity class statically, several unimported types,
+and a PriceService.createPrice(...) call with no matching method
+yet) without fixing any of them. I'm fixing these myself.
+
+---------------------------------------------------------------
 (entries continue below as the project progresses)
 ---------------------------------------------------------------
