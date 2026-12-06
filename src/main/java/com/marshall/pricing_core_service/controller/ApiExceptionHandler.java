@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import com.marshall.pricing_core_service.dto.ErrorResponse;
 import com.marshall.pricing_core_service.service.CannotDeleteHistoricPriceException;
 import com.marshall.pricing_core_service.service.CouldNotFindException;
+import com.marshall.pricing_core_service.service.FailedToUpdatePriceIntervalException;
+import com.marshall.pricing_core_service.service.NeedAtleastOneTimeException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -26,4 +28,15 @@ public class ApiExceptionHandler {
     public ResponseEntity<ErrorResponse> handleCannotDeleteHistoricPriceException(CannotDeleteHistoricPriceException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(ex.getMessage()));
     }
+
+    @ExceptionHandler(NeedAtleastOneTimeException.class)
+    public ResponseEntity<ErrorResponse> handleNeedAtleastOneTimeException(NeedAtleastOneTimeException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResponse(ex.getMessage()));
+    }
+
+    @ExceptionHandler(FailedToUpdatePriceIntervalException.class)
+    public ResponseEntity<ErrorResponse> handleFailedToUpdatePriceIntervalException(FailedToUpdatePriceIntervalException ex) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new ErrorResponse(ex.getMessage()));
+    }
+
 }

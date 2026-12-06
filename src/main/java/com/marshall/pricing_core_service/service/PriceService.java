@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import com.marshall.pricing_core_service.domain.Actor;
 import com.marshall.pricing_core_service.domain.Price;
@@ -138,7 +139,7 @@ public class PriceService {
             .orElseThrow(() -> new CouldNotFindException
             ("Could not find price to delete"));
         if (priceInQuestion.getEffectiveTo().isBefore(Instant.now())){
-            throw new CannotDeleteHistoricPriceException("Cannot Delete Past Price");
+            throw new CannotDeleteHistoricPriceException("Cannot delete past price");
         }
 
         int rowsDeleted = priceRepository.deleteNonPastPriceById(priceId);
@@ -149,5 +150,28 @@ public class PriceService {
         else {
             return true;
         }
+    }
+    @Transactional
+    public Price changePriceIntervalById(UUID priceId, Instant newEffectiveFrom, Instant newEffectiveTo) {
+        if (newEffectiveFrom == null && newEffectiveTo == null) {
+            throw new NeedAtleastOneTimeException("Error: Need atleast one time to change");
+        }
+        Price priceInQuestion = priceRepository
+            .findPriceById(priceId)
+            .orElseThrow(() -> new CouldNotFindException
+            ("Could not find price to update"));
+        if (priceInQuestion.getEffectiveTo().isBefore(Instant.now())){
+            throw new CannotDeleteHistoricPriceException("Cannot change past price");
+        }
+        if (newEffectiveFrom != null && priceInQuestion.getEffectiveFrom().isBefore(Instant.now())) {
+            throw new CannotDeleteHistoricPriceException("Cannot change effectiveFrom on a past time");
+        }
+        int rows = priceRepository.changePriceIntervalById(priceId, newEffectiveFrom, newEffectiveTo);
+        if (rows == 0) {
+            throw new FailedToUpdatePriceIntervalException("Failed to update price, zero rows updated");
+        }
+        return priceRepository.findPriceById(priceId).
+            orElseThrow(() -> new CouldNotFindException
+            ("Could not find price to update"));
     }
 }

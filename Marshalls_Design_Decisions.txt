@@ -959,3 +959,53 @@ message, deleting a future-dated and a currently-active row both
 than always succeeding), and a final /history check showed exactly
 the 2 rows expected to remain.
 
+---------------------------------------------------------------
+D43. POST /prices/intervalchange: effectiveFrom/effectiveTo edits,
+     and a bulk-update stale-read bug
+---------------------------------------------------------------
+Decision: POST /api/v1/prices/intervalchange takes a priceId plus
+optional newEffectiveFrom/newEffectiveTo (at least one required),
+and updates only the fields supplied via a COALESCE-based bulk
+UPDATE -- an omitted field keeps its current value. Two guards:
+reject outright if the target row has already fully expired (reuses
+CannotDeleteHistoricPriceException, same as D42), and separately,
+reject only an attempt to move effectiveFrom if that row has already
+started (effectiveFrom in the past) -- effectiveTo can still be
+changed freely on a currently-active price.
+
+Options considered:
+  - Block interval edits on any active price entirely, the same as
+    a fully-expired one
+  - Allow effectiveTo edits on an active price, but block moving
+    effectiveFrom once a price has already started      [CHOSEN]
+
+Why: pricechange (D41) already exists for correcting an active
+price's amount without treating it as a rewrite of history; this is
+the same idea applied to its end date -- extending or shortening a
+still-running window is a normal correction, not erasing something
+that already happened. Moving the start date of a price that has
+already taken effect would be rewriting what already happened,
+so it's blocked using the same past-boundary reasoning D42 already
+established for delete.
+
+Found a real bug only by running the live test matrix, not by
+compiling: the repository update is a Spring Data bulk @Modifying
+query, which writes straight to the database and bypasses
+Hibernate's in-memory first-level cache for the current transaction.
+Because the same @Transactional service method had already loaded
+the row by id earlier (for validation) before running the update,
+re-fetching "the same id" afterward to build the response returned
+the stale, pre-update in-memory object instead of forcing a fresh
+read -- the HTTP response showed the old effectiveTo even though the
+row in the database was already correct (confirmed separately via a
+fresh GET /history call, a different transaction with no stale
+cache). Fixed with @Modifying(clearAutomatically = true), which
+clears the persistence context right after the bulk update runs so
+the later re-fetch is forced to hit the database again. Verified by
+rerunning the full 7-case test matrix afterward: missing both fields
+400s, an unknown priceId 404s, changing the expired seed row 409s,
+moving effectiveFrom on the active row 409s, extending effectiveTo
+on the active row 200s with a response body that now actually
+matches the new value, and a follow-up /history call confirms the
+persisted state.
+

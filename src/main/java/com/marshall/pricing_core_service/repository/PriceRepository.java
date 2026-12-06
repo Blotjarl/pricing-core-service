@@ -70,4 +70,16 @@ public interface PriceRepository extends JpaRepository<Price, UUID> {
     Optional<Price> findPriceById(
         @Param("id") UUID id
     );
+
+    @Modifying(clearAutomatically = true)
+    @Query(
+        "UPDATE Price p "
+        + "SET p.effectiveFrom = COALESCE(:newEffectiveFrom, p.effectiveFrom), "
+        + "p.effectiveTo = COALESCE(:newEffectiveTo, p.effectiveTo) "
+        + "WHERE p.id = :id")
+    int changePriceIntervalById(
+        @Param("id") UUID id, 
+        @Param("newEffectiveFrom") Instant newEffectiveFrom,
+        @Param("newEffectiveTo") Instant newEffectiveTo
+    );
 }

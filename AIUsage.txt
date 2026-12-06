@@ -750,5 +750,69 @@ rows I expected were left. All passed on the first attempt after
 the fixes above.
 
 ---------------------------------------------------------------
+POST /prices/intervalchange: changePriceIntervalById, and a
+bulk-update stale-read bug (D43)
+---------------------------------------------------------------
+I wrote changePriceIntervalById across the controller, service, and
+repository myself, reusing CannotDeleteHistoricPriceException and
+adding a new FailedToUpdatePriceIntervalException. Claude's review
+(read, then compile each round) caught, in order:
+- The repository's UPDATE query had a second SET keyword before
+  the effectiveTo assignment instead of a comma -- invalid JPQL; a
+  JPQL UPDATE only has one SET keyword, with every assignment
+  comma-separated under it.
+- A @Param name mismatch: the query referenced :newEffectiveTo but
+  the parameter was annotated @Param("newEffectiveto") (lowercase
+  t). These have to match exactly or Spring Data can't bind it.
+- The same class of bug as D42's delete: the method was declared to
+  return Optional<Price> on a @Modifying UPDATE query, which can't
+  hand back an entity at all -- just a row count. Fixed to int, same
+  pattern as deleteNonPastPriceById.
+- A straightforward typo in the controller: "int = priceService...",
+  missing the variable name entirely -- "not a statement" from
+  javac.
+- Two follow-on signature mismatches as the real return value
+  changed shape: once I had the service return a re-fetched Price
+  instead of the raw row count, the controller still had old code
+  trying ResponseEntity.ok() on an Integer, and then the service's
+  own declared return type was still int even though its body now
+  returned a Price. Both were just the method signatures catching
+  up to the logic change, not new mistakes.
+- FailedToUpdatePriceIntervalException (thrown if the update
+  reports zero rows changed) had no handler in ApiExceptionHandler
+  at first, so it would have fallen through to Spring's own default
+  500 body instead of my ErrorResponse shape. I added the handler.
+
+The real find came from actually running the live test matrix, not
+from compiling. Test 5 (extending effectiveTo on the active price)
+came back 200, but the response body still showed the *old*
+effectiveTo -- while a separate GET /history call right after it
+proved the database actually had the new value. Claude traced this
+to the UPDATE being a Spring Data bulk @Modifying query: it writes
+straight to the database and bypasses Hibernate's first-level cache
+for the current transaction. My service method had already loaded
+that same row by id earlier in the method (for the validation
+checks) before running the update, so when I re-fetched "the same
+id" afterward to build the response, Hibernate handed back the same
+in-memory object from before the update instead of re-querying --
+all within one @Transactional method. The very next HTTP request
+(a fresh transaction, empty cache) had no choice but to hit the
+database and saw the real value, which is why /history looked right
+even though the write's own response didn't. The fix was adding
+@Modifying(clearAutomatically = true), which clears the persistence
+context right after the bulk update runs, forcing the later
+re-fetch to issue a real SELECT.
+
+I reran the full 7-test matrix myself after the fix, pasting the
+output back each time: missing both interval fields (400), an
+unknown priceId (404), trying to change the expired seed row (409,
+"Cannot change past price"), trying to move effectiveFrom on the
+active row (409, "Cannot change effectiveFrom on a past time"),
+extending effectiveTo on the active row (200, with the response body
+now correctly showing the new value instead of the stale one), and a
+follow-up /history call confirming the persisted state matched. All
+passed on the retest.
+
+---------------------------------------------------------------
 (entries continue below as the project progresses)
 ---------------------------------------------------------------

@@ -83,16 +83,14 @@ public class PriceController {
         return ResponseEntity.status(HttpStatus.OK).body(PriceResponse.from(newPrice));
     }
 
-    /*
     @PostMapping("/intervalchange") 
     public ResponseEntity<PriceResponse> changePriceIntervalById(
         UUID priceId,
         @RequestParam(required = false) Instant newEffectiveFrom,
         @RequestParam(required = false) Instant newEffectiveTo) {
-        return priceService.changePriceIntervalById(priceId, newEffectiveFrom, newEffectiveTo);
+        Price newPrice = priceService.changePriceIntervalById(priceId, newEffectiveFrom, newEffectiveTo);
+        return ResponseEntity.status(HttpStatus.OK).body(PriceResponse.from(newPrice));
     }
-    */
-
     
     @DeleteMapping
     public ResponseEntity<PriceResponse> deleteNonPastPriceById(
