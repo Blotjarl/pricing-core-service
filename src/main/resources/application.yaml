@@ -2,7 +2,7 @@ spring:
   application:
     name: pricing-core-service
   datasource:
-    url: jdbc:postgresql://localhost:5432/pricing_core
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:pricing_core}
     username: pricing_app
     password: ${DB_PASSWORD:price}
   jpa:

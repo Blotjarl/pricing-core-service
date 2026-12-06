@@ -1,0 +1,33 @@
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: pricing_core
+      POSTGRES_USER: pricing_app
+      POSTGRES_PASSWORD: price
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pricing_app -d pricing_core"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - price-db-data:/var/lib/postgresql
+
+  backend:
+    build: .
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: pricing_core
+      DB_USER: pricing_app
+      DB_PASSWORD: price
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  price-db-data:

@@ -1009,3 +1009,95 @@ on the active row 200s with a response body that now actually
 matches the new value, and a follow-up /history call confirms the
 persisted state.
 
+---------------------------------------------------------------
+D44. Containerizing the app: Dockerfile + Compose, and the
+     Postgres 18 volume-mount convention change
+---------------------------------------------------------------
+Decision: A multi-stage Dockerfile at the project root (JDK build
+stage, JRE runtime stage) builds the app image, and docker-
+compose.yml brings up that image together with a postgres:18
+container. application.yaml's datasource URL now reads host, port,
+and database name from environment variables with local-dev-
+matching defaults -- jdbc:postgresql://${DB_HOST:localhost}:
+${DB_PORT:5432}/${DB_NAME:pricing_core} -- so the same file works
+unchanged whether the app runs directly via mvnw on my machine (no
+env vars set, falls back to the existing localhost defaults) or
+inside the backend container (compose sets DB_HOST=db, so it
+resolves to the db container's hostname instead).
+
+Options considered:
+  - Only containerize the database for local dev convenience;
+    keep running the Spring app directly via mvnw, keep the
+    datasource URL fully hardcoded to localhost
+  - Containerize the whole app; externalize host/port/db-name as
+    placeholders (same pattern D25 already used for the password)
+    so one config file serves both environments      [CHOSEN]
+
+Why: I want the whole app demonstrably containerized, not just the
+database, so the same docker-compose.yml is a complete, runnable
+deployment artifact. Matching D25's existing placeholder-with-
+fallback pattern for the rest of the connection string, rather than
+inventing a separate Docker-only config profile, keeps one source
+of truth for the datasource config in both environments.
+
+Started from Dockerfile/docker-compose.yml copied from an earlier
+project (a pizza app) as a starting template -- reasonable for the
+mechanics (multi-stage build, Compose service wiring are generic
+patterns, not app-specific), but the copy carried real mismatches
+that had to be found and fixed one at a time, mostly by Claude
+reading the files and explaining Docker/JAR/JRE/YAML fundamentals I
+didn't already know, since I was starting from much less Docker
+background than I had for the Java/Spring layers:
+  - Dockerfile's two FROM lines said Java 21; this project compiles
+    against Java 25 (D21). Would have failed at container startup
+    with UnsupportedClassVersionError once an actual jar built for
+    25 hit a 21 JRE.
+  - docker-compose.yml's backend service pointed build at a
+    ./backend subfolder that doesn't exist in this project's layout
+    (pom.xml/mvnw/src all sit at the repo root). Fixed by moving the
+    Dockerfile itself to the repo root and setting build: . once
+    that mismatch was understood.
+  - compose used postgres:16-alpine; this schema's V1 migration
+    calls uuidv7() (D18), which requires Postgres 18+. Bumped to
+    postgres:18.
+  - The healthcheck, POSTGRES_DB/USER/PASSWORD, and the named volume
+    were all still literally about the pizza app (e.g. pg_isready
+    -U pizza -d pizza, blank POSTGRES_* values) -- renamed/filled in
+    to match this project's actual user/database (pricing_app /
+    pricing_core), consistently across compose and application.yaml.
+  - A stray trailing character after the ENTRYPOINT line's closing
+    bracket -- a plain typo, not a Docker concept, just broken JSON-
+    array syntax once spotted.
+  - DB_HOST/DB_PORT/DB_NAME/DB_USER were set in compose's
+    environment block but had no effect at all until application.
+    yaml was changed to actually read them as placeholders --
+    setting an env var on a container doesn't do anything unless
+    something is written to look for it by that exact name.
+
+One bug wasn't a copy-over mistake and wasn't visible from reading
+either file -- it only showed up by actually running docker compose
+up: the db container exited immediately on its first real start,
+logging that Postgres 18+ images expect their volume mounted at
+/var/lib/postgresql (letting the image create its own version-
+numbered subdirectory underneath), not at /var/lib/postgresql/data
+the way older Postgres images wanted it -- a real, version-specific
+breaking change in the official image (docker-library/postgres#1259),
+unrelated to anything carried over from the pizza app, which likely
+used an older Postgres version where the old mount path was still
+correct. Fixed by changing the volume line to mount at
+/var/lib/postgresql instead.
+
+Verified by actually building and running the full stack, not just
+reading it: docker compose build produced a working image (Maven
+compiled, packaged, and repackaged the jar successfully inside the
+build stage); docker compose up brought up both containers, with db
+reporting healthy and backend starting immediately after; the
+backend's own startup log showed it connecting to
+jdbc:postgresql://db:5432/pricing_core (confirming the DB_HOST
+placeholder actually resolved to the compose service's hostname,
+not localhost) and successfully running the Flyway migration against
+a brand-new empty schema; and a curl against
+http://localhost:8080/api/v1/prices/history from the host machine
+(outside any container) returned 200 with an empty array, the
+correct response for a fresh database with no seed data yet.
+
