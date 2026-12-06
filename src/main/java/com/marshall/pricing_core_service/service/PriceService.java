@@ -130,4 +130,24 @@ public class PriceService {
         newPrice.setPrice(price);
         return priceRepository.save(newPrice);
     }
+
+    @Transactional
+    public Boolean deleteNonPastPriceById(UUID priceId){
+        Price priceInQuestion = priceRepository
+            .findPriceById(priceId)
+            .orElseThrow(() -> new CouldNotFindException
+            ("Could not find price to delete"));
+        if (priceInQuestion.getEffectiveTo().isBefore(Instant.now())){
+            throw new CannotDeleteHistoricPriceException("Cannot Delete Past Price");
+        }
+
+        int rowsDeleted = priceRepository.deleteNonPastPriceById(priceId);
+
+        if (rowsDeleted == 0) {
+            throw new CouldNotFindException("Could not find price to delete");
+        }
+        else {
+            return true;
+        }
+    }
 }

@@ -6,6 +6,7 @@ import java.util.UUID;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -59,4 +60,14 @@ public interface PriceRepository extends JpaRepository<Price, UUID> {
         @Param("time") Instant time
     );
 
+    @Modifying
+    @Query("DELETE FROM Price p WHERE p.id = :id")
+    int deleteNonPastPriceById(
+        @Param("id") UUID id
+    );
+
+    @Query("SELECT p FROM Price p WHERE p.id = :id")
+    Optional<Price> findPriceById(
+        @Param("id") UUID id
+    );
 }

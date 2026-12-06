@@ -925,3 +925,37 @@ CouldNotFindException and DataIntegrityViolationException so far.
 Left as-is for now -- not wired up to the global error-handling
 story yet.
 
+---------------------------------------------------------------
+D42. DELETE /prices: only expired prices are protected; a
+     currently-active price can be deleted
+---------------------------------------------------------------
+Decision: DELETE /api/v1/prices?priceId=... deletes a Price row
+outright, with exactly one guard: if that row's effectiveTo is
+already in the past (the price fully expired), the delete is
+rejected with CannotDeleteHistoricPriceException -> 409. A price
+that is currently active right now (effectiveFrom <= now <
+effectiveTo) or scheduled for the future is deletable.
+
+Options considered:
+  - Also block deleting a currently-active price (compare against
+    effectiveFrom instead of/as well as effectiveTo), so only a
+    price that hasn't started yet could ever be deleted outright
+  - Only protect rows that have already fully expired, allow
+    deleting anything current or future-dated          [CHOSEN]
+
+Why: a price that already ran its course is historical record --
+deleting it would erase something that genuinely happened and that
+other data (e.g. a past sale) could reference. A currently-active
+price hasn't "happened" in that same irreversible sense yet, and
+there's already a separate endpoint (pricechange) for correcting
+it without a gap; outright deletion of a current or future price
+is just a coarser version of the same kind of correction, not a
+rewrite of history. Verified live across 7 test cases: a missing
+priceId 400s, an unknown priceId 404s, deleting the one expired
+seed row 409s with the clean CannotDeleteHistoricPriceException
+message, deleting a future-dated and a currently-active row both
+204, re-deleting an already-deleted id 404s (confirming the
+@Modifying query's row count actually drives the response rather
+than always succeeding), and a final /history check showed exactly
+the 2 rows expected to remain.
+

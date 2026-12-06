@@ -691,5 +691,64 @@ exception type yet. Noted as a known gap rather than fixed
 immediately.
 
 ---------------------------------------------------------------
+DELETE /prices: deleteNonPastPriceById, CannotDeleteHistoricPriceException (D42)
+---------------------------------------------------------------
+I wrote deleteNonPastPriceById across the controller, service,
+repository, and a new CannotDeleteHistoricPriceException myself.
+Claude's review (reading, then compiling each round) caught, in
+order:
+- throw new CannotDeleteHistoricPriceException; with no
+  parentheses or message argument -- a real compile error, not
+  something that could have run even once, since the exception
+  class only has a (String message) constructor.
+- Comparing two Instants with < (priceInQuestion.getEffectiveTo()
+  < Instant.now()) -- Instant is an object, not a primitive, so
+  Java's < operator doesn't apply to it at all. Needed
+  .isBefore(Instant.now()) instead. Claude explained this would be
+  the very next compile error once the first one was fixed, before
+  I'd even tried recompiling -- correctly predicted from reading
+  alone.
+- The exact same ambiguous-POST-mapping bug as pricechange hit
+  earlier: a bare @PostMapping with no path, colliding with
+  createPrice's own bare @PostMapping on the same base route. I
+  fixed it by switching to @DeleteMapping instead of giving it a
+  separate path -- Claude pointed out this sidesteps the collision
+  for free since it's now a different HTTP method, and matches
+  REST convention for a delete better than POST would have anyway.
+- A @Query("DELETE FROM Price p WHERE p.id = :id") with no
+  @Modifying -- Claude explained any @Query that isn't a SELECT
+  needs @Modifying or Spring Data throws at the first real call,
+  not at compile time. Also flagged that the method's return type
+  (Optional<Boolean>) didn't fit what a modifying DELETE query can
+  actually report back -- it's a row count, not a boolean -- so I
+  changed it to a plain int and had the service check
+  rowsDeleted == 0 to decide whether to throw CouldNotFindException.
+- Once all of that compiled, Claude pointed out the controller's
+  if(success)/else branch was dead code, since the service can now
+  only ever throw or return true -- there's no path left where it
+  returns false for the controller to branch on. I'm leaving the
+  branch in for now since it's harmless, just noted as something
+  to eventually simplify.
+
+Claude also asked, rather than assumed, whether the "non-past"
+check should block deleting a currently-active price (comparing
+against effectiveFrom) or only a fully-expired one (comparing
+against effectiveTo, what I'd actually written). I confirmed I'm
+fine with letting a currently-active price be deleted outright --
+pricechange already exists for correcting one in place, so outright
+deletion of anything that hasn't already fully run its course
+isn't erasing real history the way deleting an expired row would.
+
+I ran 7 tests myself against the live app: a missing priceId
+(400), an unknown priceId (404), deleting the one seeded expired
+price (409, clean CannotDeleteHistoricPriceException message),
+deleting a future-dated price and a currently-active price (both
+204), re-deleting the same already-deleted id (404, confirming the
+row-count check actually works rather than always reporting
+success), and a final /history call confirming exactly the two
+rows I expected were left. All passed on the first attempt after
+the fixes above.
+
+---------------------------------------------------------------
 (entries continue below as the project progresses)
 ---------------------------------------------------------------
