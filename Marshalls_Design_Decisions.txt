@@ -849,3 +849,41 @@ compile but would have silently kept Spring from registering it as
 a bean at all (component scanning works by package, not file
 location).
 
+---------------------------------------------------------------
+D40. Price reads: three separate GET endpoints instead of one
+     endpoint with a mode flag
+---------------------------------------------------------------
+Decision: /api/v1/prices/current, /api/v1/prices/history, and
+/api/v1/prices/time are three distinct GET endpoints, each with
+its own PriceController/PriceService/PriceRepository method, rather
+than one endpoint branching on a query parameter. All three share
+the same optional-sku/optional-storeNumber resolution pattern;
+/current and /time additionally filter by a point in time
+(effectiveFrom/effectiveTo window), /history returns the full
+timeline unfiltered by time.
+
+Options considered:
+  - One GET /prices endpoint with a "mode" or "view" parameter
+    that branches internally to current/history/point-in-time
+    behavior
+  - Three separate routes, one per read behavior        [CHOSEN]
+
+Why: Each read behavior has a different, independently meaningful
+URL and a different required/optional parameter shape (/time
+requires a timestamp, the other two don't) -- cramming that into
+one endpoint with a branching parameter would make the "this
+parameter is required only in mode X" relationship implicit and
+harder to validate, rather than letting @RequestParam's own
+required flag enforce it per endpoint. Three small, single-purpose
+repository queries also stayed easier to verify independently than
+one query with conditional time-filtering logic bolted on.
+
+Also fixed while verifying these: /time's searchTime parameter had
+no @RequestParam annotation at all. It still would have worked --
+Spring resolves an unannotated simple-typed parameter like Instant
+against a request parameter of the same name -- but with no
+required flag set, a missing searchTime wouldn't have failed the
+way it should. Added @RequestParam(required = true) explicitly so
+that's enforced rather than left to Spring's implicit fallback
+behavior.
+

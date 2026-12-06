@@ -575,5 +575,56 @@ genuinely global and not coincidentally tied to one controller
 method) before asking Claude to log D38/D39 and commit.
 
 ---------------------------------------------------------------
+GET /prices/history and GET /prices/time: the remaining two read
+behaviors (D40)
+---------------------------------------------------------------
+I wrote findPriceHistoryBySkuAndOrStoreNumber and
+findPriceAtPointInTimeBySkuAndOrStoreNumber myself across the
+controller, service, and repository layers, following the same
+either-optional sku/storeNumber pattern as the current-price
+endpoint. Claude reviewed by reading, then by compiling
+(mvnw clean compile), and flagged one real issue before I'd tested
+anything live: the /time endpoint's searchTime parameter had no
+@RequestParam annotation, unlike every other query parameter in
+the controller. Claude explained that it would likely still bind
+correctly -- Spring falls back to resolving an unannotated
+simple-typed parameter (Instant counts as "simple") against a
+request parameter of the same name -- but called out that leaving
+it unannotated meant there was no explicit required flag, so a
+request missing searchTime wouldn't fail the way it should. I
+added @RequestParam(required = true) myself.
+
+I then had Claude run the actual tests against the live app
+(restarting it myself first after discovering a stale instance
+from an earlier session was still holding port 8080 and silently
+not matching any routes -- Claude flagged that 404 as suspicious,
+a genuine Spring "no handler found" response rather than anything
+coming from my own code, and asked me to restart it rather than
+killing the process itself). Three live tests:
+- GET /prices/history?sku=ABC123 -- returned all three of that
+  product's prices (one expired, one current, one future-dated),
+  ordered by effectiveTo, confirming history intentionally ignores
+  the time window that /current and /time both apply.
+- GET /prices/history with no params -- returned every seeded
+  price across both products, confirming the no-filter fall-through
+  behavior that /current already has.
+- GET /prices/time?searchTime=...&sku=ABC123 at two different
+  points in time -- each returned exactly the one price whose
+  effectiveFrom/effectiveTo window actually contained that
+  timestamp, matching the two different historical/future prices
+  on file for that sku.
+- GET /prices/time with no searchTime at all -- confirmed it now
+  fails with 400 instead of silently resolving, verifying the
+  @RequestParam(required = true) fix actually does something.
+
+One thing Claude pointed out that I'm leaving as-is for now: that
+400 comes back as Spring's own default error body, not my
+ErrorResponse JSON shape, since ApiExceptionHandler only catches
+CouldNotFindException and DataIntegrityViolationException, not
+MissingServletRequestParameterException. Behavior is correct
+either way; the response shape just isn't uniform across every
+possible error yet.
+
+---------------------------------------------------------------
 (entries continue below as the project progresses)
 ---------------------------------------------------------------

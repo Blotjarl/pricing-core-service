@@ -24,4 +24,26 @@ public interface PriceRepository extends JpaRepository<Price, UUID> {
         @Param("now") Instant now
     );
 
+    @Query(
+        "SELECT DISTINCT p FROM Price p "
+        + "WHERE (:productId IS NULL OR p.productId = :productId) "
+        + "AND (:storeId IS NULL OR p.storeId = :storeId) "
+        + "ORDER BY p.effectiveTo")
+    List<Price> findPriceHistoryBySkuAndOrStoreNumber(
+        @Param("productId") UUID productId, 
+        @Param("storeId") UUID storeId
+    );
+
+    @Query(
+        "SELECT DISTINCT p FROM Price p "
+        + "WHERE (:productId IS NULL OR p.productId = :productId) "
+        + "AND (:storeId IS NULL OR p.storeId = :storeId) "
+        + "AND (:time >= p.effectiveFrom AND :time < p.effectiveTo) "
+        + "ORDER BY p.effectiveTo")
+    List<Price> findPriceAtPointInTimeBySkuAndOrStoreNumber(
+        @Param("productId") UUID productId, 
+        @Param("storeId") UUID storeId,
+        @Param("time") Instant time
+    );
+
 }

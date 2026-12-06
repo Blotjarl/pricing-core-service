@@ -1,5 +1,6 @@
 package com.marshall.pricing_core_service.controller;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -40,39 +41,53 @@ public class PriceController {
         return ResponseEntity.status(HttpStatus.CREATED).body(PriceResponse.from(price));
     }
 
-    @GetMapping List<PriceResponse> findCurrentPriceBySkuAndOrStoreNumber(
+    @GetMapping("/current") 
+    public List<PriceResponse> findCurrentPriceBySkuAndOrStoreNumber(
         @RequestParam(required = false) String sku,
         @RequestParam(required = false) String storeNumber) {
         return priceService.findCurrentPriceBySkuAndOrStoreNumber(sku, storeNumber).stream()
                 .map(PriceResponse::from)
                 .collect(Collectors.toList());
     }
-
-
-
-    /*
-    @GetMapping ResponseEntity<PriceResponse> findPriceHistoryBySkuAndOrStoreNumber(
+    
+    @GetMapping("/history") 
+    public List<PriceResponse> findPriceHistoryBySkuAndOrStoreNumber(
         @RequestParam(required = false) String sku,
         @RequestParam(required = false) String storeNumber) {
-
+        return priceService.findPriceHistoryBySkuAndOrStoreNumber(sku, storeNumber).stream()
+                .map(PriceResponse::from)
+                .collect(Collectors.toList());
     }
 
-    @GetMapping ResponseEntity<PriceResponse> findPriceAtPointInTimeBySkuAndOrStoreNumber(
-        Instant searchTime,
+    @GetMapping("/time") 
+    public List<PriceResponse> findPriceAtPointInTimeBySkuAndOrStoreNumber(
+        @RequestParam(required = true) Instant searchTime,
         @RequestParam(required = false) String sku,
         @RequestParam(required = false) String storeNumber) {
+        return priceService.findPriceAtPointInTimeBySkuAndOrStoreNumber(searchTime, sku, storeNumber).stream()
+                .map(PriceResponse::from)
+                .collect(Collectors.toList());
+    }
 
-    }*/
+    /*
+    @PostMapping ResponseEntity<PriceResponse> changeCurrentPriceBySkuAndStoreNumber(
+        String sku, String storeNumber) {
+        return priceService.changeCurrentPriceBySkuAndStoreNumber(sku, storeNumber);
+    }
+    */
 
+    /*
+    @PostMapping ResponseEntity<PriceResponse> changePriceIntervalById(
+        UUID priceId,
+        @RequestParam(required = false) Instant newEffectiveFrom,
+        @RequestParam(required = false) Instant newEffectiveTo) {
+        return priceService.changePriceIntervalById(priceId, newEffectiveFrom, newEffectiveTo);
+    }
+    */
 
-
-
-
-    //ChangePriceEntryByID
-
-    //SearchProductsByStore
-
-    //SearchStoresByProduct
-
-    //ChangeProductCost
+    /*
+    @PostMapping ResponseEntity<PriceResponse> deleteNonPastPriceById(UUID priceId) {
+        return deleteNonPastPriceById(UUID priceId);
+    }
+    */
 }

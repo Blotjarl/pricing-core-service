@@ -75,5 +75,41 @@ public class PriceService {
         Instant now = Instant.now();
         return priceRepository.findCurrentPriceBySkuAndOrStoreNumber(productId, storeId, now);
     }
+
+    public List<Price> findPriceHistoryBySkuAndOrStoreNumber(String sku, String storeNumber) {
+        UUID productId = null;
+        if (sku != null) {
+            productId = productRepository
+                    .findIdBySku(sku)
+                    .orElseThrow(() -> new CouldNotFindException
+                    ("Could not find Id with SKU"));
+        }
+        UUID storeId = null;
+        if (storeNumber != null) {
+            storeId = storeRepository
+                    .findIdByStoreNumber(storeNumber)
+                    .orElseThrow(() -> new CouldNotFindException
+                    ("Could not find Id with Store Number"));
+        }
+        return priceRepository.findPriceHistoryBySkuAndOrStoreNumber(productId, storeId);
+    }
     
+    public List<Price> findPriceAtPointInTimeBySkuAndOrStoreNumber(Instant time, String sku, String storeNumber) {
+        UUID productId = null;
+        if (sku != null) {
+            productId = productRepository
+                    .findIdBySku(sku)
+                    .orElseThrow(() -> new CouldNotFindException
+                    ("Could not find Id with SKU"));
+        }
+        UUID storeId = null;
+        if (storeNumber != null) {
+            storeId = storeRepository
+                    .findIdByStoreNumber(storeNumber)
+                    .orElseThrow(() -> new CouldNotFindException
+                    ("Could not find Id with Store Number"));
+        }
+        return priceRepository.findPriceAtPointInTimeBySkuAndOrStoreNumber(productId, storeId, time);
+    }
+
 }
