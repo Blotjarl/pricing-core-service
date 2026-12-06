@@ -3,6 +3,7 @@ package com.marshall.pricing_core_service.repository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -41,6 +42,18 @@ public interface PriceRepository extends JpaRepository<Price, UUID> {
         + "AND (:time >= p.effectiveFrom AND :time < p.effectiveTo) "
         + "ORDER BY p.effectiveTo")
     List<Price> findPriceAtPointInTimeBySkuAndOrStoreNumber(
+        @Param("productId") UUID productId, 
+        @Param("storeId") UUID storeId,
+        @Param("time") Instant time
+    );
+
+    @Query(
+        "SELECT DISTINCT p FROM Price p "
+        + "WHERE (p.productId = :productId) "
+        + "AND (p.storeId = :storeId) "
+        + "AND (:time >= p.effectiveFrom AND :time < p.effectiveTo) "
+    )
+    Optional<Price> findPriceBySkuAndStoreNumberAndTime(
         @Param("productId") UUID productId, 
         @Param("storeId") UUID storeId,
         @Param("time") Instant time

@@ -887,3 +887,41 @@ way it should. Added @RequestParam(required = true) explicitly so
 that's enforced rather than left to Spring's implicit fallback
 behavior.
 
+---------------------------------------------------------------
+D41. changeCurrentPrice: mutate the existing row in place,
+     @RequestParam scalars instead of a DTO
+---------------------------------------------------------------
+Decision: POST /api/v1/prices/pricechange takes sku, storeNumber,
+and price as individual @RequestParam values, not a request-body
+DTO. It resolves to whichever Price row is currently active for
+that sku+storeNumber (same time-window lookup as /current), mutates
+that row's price field in place via Price.setPrice(), and saves it
+-- it does not create a new Price row and does not touch
+effectiveFrom/effectiveTo.
+
+Options considered:
+  - A request-body DTO (e.g. ChangePriceRequest), matching
+    CreatePriceRequest's pattern, validated with @Valid
+  - Individual @RequestParam values, each with its own
+    constraint annotation (sku/storeNumber required,
+    price required + @Positive)                        [CHOSEN]
+
+Why: three independent scalar inputs with no cohesive "shape" to
+validate as a single object -- didn't feel worth a whole DTO file
+for this. Verified live that @Positive on price is actually
+enforced even without @Validated on the controller class: Spring
+Framework 6.1+ (which this Spring Boot version is built on)
+validates constrained @RequestParam/@PathVariable parameters
+directly as part of normal request handling, and no longer
+requires the older @Validated-triggered AOP-proxy mechanism for
+that to happen. Confirmed by a live test -- a negative price was
+correctly rejected with 400 despite @Validated never being added
+to the class.
+
+Known gap: that 400 (and the missing-required-param 400) come back
+as Spring's own default error body, not this project's
+ErrorResponse shape, since ApiExceptionHandler only catches
+CouldNotFindException and DataIntegrityViolationException so far.
+Left as-is for now -- not wired up to the global error-handling
+story yet.
+

@@ -626,5 +626,70 @@ either way; the response shape just isn't uniform across every
 possible error yet.
 
 ---------------------------------------------------------------
+POST /prices/pricechange: changing the currently active price (D41)
+---------------------------------------------------------------
+I wrote changeCurrentPriceBySkuAndStoreNumber myself across all
+three layers. Claude's review, by reading and then compiling,
+caught three real bugs across a few rounds before I got it
+working:
+- A repository method declared as "<Price> findPriceBySkuAnd...(...)"
+  -- a genuine syntax error (missing return type entirely, plus a
+  missing semicolon on the interface method), not something that
+  could have run even once. Fixed to Optional<Price>.
+- Two @PostMapping methods with no distinct path -- createPrice and
+  changeCurrentPriceBySkuAndStoreNumber were both bare @PostMapping
+  under the same class-level @RequestMapping, so both mapped to
+  POST /api/v1/prices. Claude explained this would be an ambiguous-
+  mapping failure at startup, not a runtime 404 -- the app wouldn't
+  have even come up. Fixed by giving it its own path,
+  /api/v1/prices/pricechange.
+- A logic gap once the above two were fixed: the repository method
+  returned a bare Price (null on no match) instead of
+  Optional<Price>, so a sku/storeNumber pair with no currently
+  active price would NPE instead of returning a clean 404. Fixed
+  by returning Optional<Price> and resolving it with the same
+  orElseThrow(() -> new CouldNotFindException(...)) pattern already
+  used everywhere else.
+- A controller return-type mismatch: the method declared
+  ResponseEntity<PriceResponse> but directly returned what the
+  service gave back, which was a bare Price. Same shape of mistake
+  as createPrice avoids correctly a few lines up. Fixed by
+  capturing the Price, wrapping it with PriceResponse.from(...),
+  and returning 200 OK.
+
+I asked Claude how to make sure price couldn't be set to zero or
+negative through this endpoint (CreatePriceRequest already has
+@Positive, this endpoint didn't). Claude's first answer was wrong
+in a way worth logging honestly: it said @Positive on a bare
+@RequestParam would silently do nothing without also adding
+@Validated to the controller class, based on the older Spring
+mechanism (AOP-proxy-based method validation). I added @Positive
+alone, without @Validated, and tested a negative price live anyway
+-- it was correctly rejected with 400. Claude corrected itself:
+Spring Framework 6.1+ validates constrained @RequestParam/
+@PathVariable parameters automatically as part of normal request
+handling, and the @Validated/AOP mechanism is legacy at this point.
+Good reminder that "explain how this works" answers about a fast-
+moving framework can be stale even when the general idea (that
+validation needs to be wired up somehow) is right.
+
+I ran four live tests myself against the running app:
+- A valid price change (ABC123/001, 6.00 -> 8.50) -- 200, confirmed
+  the same priceId was updated in place rather than a new row being
+  created.
+- A request missing the required price param -- 400.
+- An unknown sku -- 404 with the clean CouldNotFindException
+  message, same as every other endpoint.
+- A negative price (-5.00) -- 400, confirming @Positive is actually
+  being enforced (see above).
+
+One thing I'm leaving alone for now, flagged by Claude: the two 400
+cases above come back in Spring's own default error shape, not my
+ErrorResponse DTO, since ApiExceptionHandler doesn't catch either
+MissingServletRequestParameterException or the method-validation
+exception type yet. Noted as a known gap rather than fixed
+immediately.
+
+---------------------------------------------------------------
 (entries continue below as the project progresses)
 ---------------------------------------------------------------

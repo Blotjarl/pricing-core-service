@@ -82,6 +82,10 @@ public class Price {
         return price;
     }
 
+    public void setPrice(BigDecimal price) {
+        this.price = price;
+    }
+
     public BigDecimal getCostAtSubmission() {
         return costAtSubmission;
     }

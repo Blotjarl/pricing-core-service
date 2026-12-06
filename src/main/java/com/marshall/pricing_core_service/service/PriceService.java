@@ -112,4 +112,22 @@ public class PriceService {
         return priceRepository.findPriceAtPointInTimeBySkuAndOrStoreNumber(productId, storeId, time);
     }
 
+    @Transactional
+    public Price changeCurrentPriceBySkuAndStoreNumber(String sku, String storeNumber, BigDecimal price) {
+        UUID productId = productRepository
+            .findIdBySku(sku)
+            .orElseThrow(() -> new CouldNotFindException
+            ("Could not find Id with SKU"));
+        UUID storeId = storeRepository
+            .findIdByStoreNumber(storeNumber)
+            .orElseThrow(() -> new CouldNotFindException
+            ("Could not find Id with Store Number"));
+        Instant now = Instant.now();
+        Price newPrice = priceRepository
+            .findPriceBySkuAndStoreNumberAndTime(productId, storeId, now)
+            .orElseThrow(() -> new CouldNotFindException
+            ("Could not find price record with SKU and StoreNumber"));
+        newPrice.setPrice(price);
+        return priceRepository.save(newPrice);
+    }
 }

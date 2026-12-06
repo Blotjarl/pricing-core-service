@@ -1,8 +1,11 @@
 package com.marshall.pricing_core_service.controller;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
+
+import jakarta.validation.constraints.Positive;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -69,15 +72,18 @@ public class PriceController {
                 .collect(Collectors.toList());
     }
 
-    /*
-    @PostMapping ResponseEntity<PriceResponse> changeCurrentPriceBySkuAndStoreNumber(
-        String sku, String storeNumber) {
-        return priceService.changeCurrentPriceBySkuAndStoreNumber(sku, storeNumber);
+    @PostMapping("/pricechange")
+    public ResponseEntity<PriceResponse> changeCurrentPriceBySkuAndStoreNumber(
+        @RequestParam(required = true) String sku, 
+        @RequestParam(required = true) String storeNumber, 
+        @RequestParam(required = true) @Positive BigDecimal price) {
+        Price newPrice = priceService.changeCurrentPriceBySkuAndStoreNumber(sku, storeNumber, price);
+        return ResponseEntity.status(HttpStatus.OK).body(PriceResponse.from(newPrice));
     }
-    */
 
     /*
-    @PostMapping ResponseEntity<PriceResponse> changePriceIntervalById(
+    @PostMapping("/intervalchange") 
+    public ResponseEntity<PriceResponse> changePriceIntervalById(
         UUID priceId,
         @RequestParam(required = false) Instant newEffectiveFrom,
         @RequestParam(required = false) Instant newEffectiveTo) {
@@ -86,7 +92,8 @@ public class PriceController {
     */
 
     /*
-    @PostMapping ResponseEntity<PriceResponse> deleteNonPastPriceById(UUID priceId) {
+    @PostMapping 
+    public ResponseEntity<PriceResponse> deleteNonPastPriceById(UUID priceId) {
         return deleteNonPastPriceById(UUID priceId);
     }
     */
