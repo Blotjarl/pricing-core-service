@@ -1,16 +1,21 @@
 package com.marshall.pricing_core_service.controller;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.marshall.pricing_core_service.dto.PriceResponse;
-import com.marshall.pricing_core_service.dto.CreatePriceRequest;
-import com.marshall.pricing_core_service.service.PriceService;
 import com.marshall.pricing_core_service.domain.Price;
+import com.marshall.pricing_core_service.dto.CreatePriceRequest;
+import com.marshall.pricing_core_service.dto.PriceResponse;
+import com.marshall.pricing_core_service.service.PriceService;
 
 import jakarta.validation.Valid;
 
@@ -35,11 +40,33 @@ public class PriceController {
         return ResponseEntity.status(HttpStatus.CREATED).body(PriceResponse.from(price));
     }
 
-    //GetCurrentPriceByStoreAndOrProduct
+    @GetMapping List<PriceResponse> findCurrentPriceBySkuAndOrStoreNumber(
+        @RequestParam(required = false) String sku,
+        @RequestParam(required = false) String storeNumber) {
+        return priceService.findCurrentPriceBySkuAndOrStoreNumber(sku, storeNumber).stream()
+                .map(PriceResponse::from)
+                .collect(Collectors.toList());
+    }
 
-    //GetPriceHistoryByStoreAndOrProduct
 
-    //GetPricesByTimeWindow
+
+    /*
+    @GetMapping ResponseEntity<PriceResponse> findPriceHistoryBySkuAndOrStoreNumber(
+        @RequestParam(required = false) String sku,
+        @RequestParam(required = false) String storeNumber) {
+
+    }
+
+    @GetMapping ResponseEntity<PriceResponse> findPriceAtPointInTimeBySkuAndOrStoreNumber(
+        Instant searchTime,
+        @RequestParam(required = false) String sku,
+        @RequestParam(required = false) String storeNumber) {
+
+    }*/
+
+
+
+
 
     //ChangePriceEntryByID
 

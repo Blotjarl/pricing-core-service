@@ -1,5 +1,7 @@
 package com.marshall.pricing_core_service.repository;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -10,7 +12,16 @@ import com.marshall.pricing_core_service.domain.Price;
 
 public interface PriceRepository extends JpaRepository<Price, UUID> {
 
-    //@Query("SELECT")
-    //boolean hasOverlap(Instant effectiveFrom, Instant effectiveTo);
+    @Query(
+        "SELECT DISTINCT p FROM Price p "
+        + "WHERE (:productId IS NULL OR p.productId = :productId) "
+        + "AND (:storeId IS NULL OR p.storeId = :storeId) "
+        + "AND (:now >= p.effectiveFrom AND :now < p.effectiveTo) "
+        + "ORDER BY p.effectiveTo")
+    List<Price> findCurrentPriceBySkuAndOrStoreNumber(
+        @Param("productId") UUID productId, 
+        @Param("storeId") UUID storeId, 
+        @Param("now") Instant now
+    );
 
 }

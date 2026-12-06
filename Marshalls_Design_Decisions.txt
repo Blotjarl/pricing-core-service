@@ -753,3 +753,99 @@ needed database-level CREATE before, only enough to create
 tables), which Claude diagnosed from the Flyway/Postgres
 permission-denied error.
 
+---------------------------------------------------------------
+D37. D3's advisory lock / app-level overlap check: retired
+---------------------------------------------------------------
+Decision: Drop D3's planned row lock (SELECT ... FOR UPDATE) and
+advisory lock on (product_id, store_id), and drop any app-level
+pre-check for overlap before insert. createPrice relies entirely
+on D36's EXCLUDE USING GIST constraint for correctness under
+concurrent writes.
+
+Options considered:
+  - Build D3's app-level locking as originally planned, with
+    D36's constraint as an additional backstop
+  - Retire D3's locking plan entirely; rely solely on D36 for the
+    concurrency guarantee                              [CHOSEN]
+
+Why: D3 was solving a problem that no longer exists in its
+original form. The whole reason D3 called for explicit locking was
+that nothing else would stop two concurrent transactions from both
+inserting conflicting rows; D36's exclusion constraint is checked
+transactionally by Postgres itself, so two conflicting concurrent
+inserts cannot both succeed regardless of what the application
+does -- the database already provides the guarantee D3 was trying
+to build by hand. Notably, D3's own options list at the time
+already named "a Postgres EXCLUDE USING gist constraint" as an
+alternative and didn't choose it, reasoning the app-level approach
+would be "simpler to implement and explain" -- building the
+service layer in the time since made the opposite true: writing
+and reasoning about explicit row + advisory locking correctly is
+real complexity, while the constraint is a few lines of DDL
+already verified under four real test cases (D36). The one
+tradeoff accepted: without an app-level pre-check, a "losing"
+concurrent request still does its full lookup/construction work
+before failing at insert time with a raw constraint-violation
+error, rather than being rejected early and cleanly -- a minor
+efficiency/UX cost, not a correctness gap, and revisitable later
+if nicer error messaging on that specific race ever matters.
+
+---------------------------------------------------------------
+D38. Overlap-rejection error translation: catch
+     DataIntegrityViolationException directly
+---------------------------------------------------------------
+Decision: createPrice has no app-level overlap pre-check at all.
+The overlap rejection from D36's EXCLUDE constraint surfaces as a
+Spring Data DataIntegrityViolationException, which
+ApiExceptionHandler catches directly and maps to 409 Conflict with
+a clean, hand-written message -- not the exception's own message,
+which exposes raw constraint names and SQL detail.
+
+Options considered:
+  - Write an app-level overlap check in the service, throw a
+    custom exception (e.g. OverlappingIntervalException) on a
+    detected conflict
+  - Let the database be the sole source of truth for the overlap
+    rejection; catch its exception type directly and translate
+    the message                                        [CHOSEN]
+
+Why: Consistent with D37 -- there's no reason to duplicate the
+overlap check in application code when the database already does
+it correctly and is already verified (D36). A custom exception
+thrown from a redundant app-level check would just be a second
+implementation of the same rule, with its own chance to disagree
+with the database. Catching DataIntegrityViolationException
+directly keeps a single source of truth for the rule itself, with
+the service/controller layer's only job being to translate the
+database's rejection into a clean API response.
+
+---------------------------------------------------------------
+D39. API error-handling: @RestControllerAdvice + a shared
+     ErrorResponse DTO
+---------------------------------------------------------------
+Decision: A single global ApiExceptionHandler (@RestControllerAdvice)
+maps known exceptions to HTTP statuses, returning a shared
+ErrorResponse(String message) DTO -- CouldNotFindException to 404,
+DataIntegrityViolationException (the overlap case) to 409.
+Verified live: both return clean JSON bodies with hand-written
+messages, and the handler applies globally (confirmed it also
+covers the GET endpoint, not just POST).
+
+Options considered:
+  - Handle each exception inline in the controller, per endpoint
+  - A single @RestControllerAdvice class covering all controllers,
+    with one shared error response shape           [CHOSEN]
+
+Why: Matches requirement 9 (clear, consistent error responses)
+directly -- one place defines the error shape and status-code
+mapping for the whole API, rather than each controller method
+deciding its own error handling. Caught along the way: an
+exception handler method accidentally returning Spring's own
+built-in org.springframework.web.ErrorResponse (same simple name
+as my own DTO, wrong one grabbed by autocomplete) instead of my
+ErrorResponse record, and the handler class initially missing its
+package declaration entirely, which wouldn't have failed to
+compile but would have silently kept Spring from registering it as
+a bean at all (component scanning works by package, not file
+location).
+

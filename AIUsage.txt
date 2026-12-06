@@ -468,5 +468,112 @@ adding the four test results to a new manual-verification block)
 -- again, comments only, not the constraint itself.
 
 ---------------------------------------------------------------
+D3/D37: retiring the planned advisory lock, and the error-
+translation decision (D38)
+---------------------------------------------------------------
+I asked Claude whether D3's planned row/advisory locking and any
+app-level overlap pre-check should be pushed out of scope now that
+D36's exclusion constraint exists. Claude agreed and explained why
+(the constraint is checked transactionally by Postgres, so the
+concurrency guarantee D3 was trying to build by hand already
+exists), named the one real tradeoff being accepted (a "losing"
+concurrent request still does its full lookup/construction work
+before failing, instead of being rejected early), and I asked
+Claude to log it -- D37 and D38 are both Claude's writing at my
+explicit request, following the same pattern as every other log
+entry: I make the call, Claude documents the reasoning after I've
+made it, not before.
+
+---------------------------------------------------------------
+GET /api/v1/prices: current-price lookup by sku and/or
+storeNumber
+---------------------------------------------------------------
+I wrote the GET endpoint, the service method, and the repository
+query myself, iterating across several rounds with Claude
+compiling and reviewing after each one -- consistent with the D32
+boundary throughout. Real bugs caught along the way, by me fixing
+after Claude explained what was wrong (never by Claude editing the
+files):
+- A type mismatch returning a List where the method's declared
+  return type was a single ResponseEntity.
+- A missing java.util.List import.
+- JPQL referencing p.product_id/p.store_id (the database's
+  snake_case column names) instead of the entity's actual
+  camelCase field names (productId/storeId) -- same category of
+  mistake as an earlier s.Id capitalization bug, just underscores
+  instead of casing this time.
+- A real logic bug Claude flagged independent of any compiler
+  error: the service unconditionally required both sku and
+  storeNumber to resolve, even though the controller and the
+  repository query were both written to treat either as optional
+  -- meaning a sku-only request would incorrectly fail looking up
+  a store that was never supposed to be required. I restructured
+  it to only look up each one when its input isn't null.
+- A Java variable-scoping bug introduced while fixing the above:
+  declaring productId/storeId inside their if-blocks instead of
+  before them, so they were out of scope by the time the method's
+  final return statement tried to use them.
+- A missing time filter entirely at first (the query matched by
+  key but not by whether a row was actually active right now);
+  I added the effectiveFrom/effectiveTo range check myself.
+
+I designed and ran the test cases myself (an expired price, a
+currently-active one, and a future-scheduled one for the same
+product+store, plus a second product+store and a no-filter case)
+against the live running app, including one I came up with beyond
+what Claude suggested (no sku/storeNumber at all) that confirmed
+the "match everything, filtered by time" fall-through behavior.
+All of it passed on the first fully-correct attempt.
+
+---------------------------------------------------------------
+ApiExceptionHandler and ErrorResponse: requirement 9's error
+handling
+---------------------------------------------------------------
+I wrote ApiExceptionHandler and the ErrorResponse record myself.
+Claude's review (compiling, then reading) caught, in order:
+- The handler importing Spring's own built-in
+  org.springframework.web.ErrorResponse interface instead of my
+  own dto.ErrorResponse record -- both share the same simple name,
+  and autocomplete grabbed the wrong one; Spring's version is
+  abstract and can't be instantiated, which is what the compiler
+  error actually said.
+- The handler class missing its package declaration entirely --
+  this one wouldn't have failed to compile at all, but would have
+  silently kept Spring from ever registering it as a bean, since
+  component scanning works by package namespace, not by where the
+  file physically sits. Claude explained this is exactly the kind
+  of bug that produces no error message and just quietly doesn't
+  work.
+- Using 409 Conflict for a "not found" exception (should be 404),
+  and later using 404 instead of 409 for the opposite case while I
+  was first trying a custom OverlappingIntervalException I ended
+  up abandoning in favor of catching DataIntegrityViolationException
+  directly (D38).
+- Returning the raw DataIntegrityViolationException's own message
+  verbatim, which exposes constraint names and SQL detail to API
+  callers -- I replaced it with a hand-written message, the same
+  way CouldNotFindException's message always was mine.
+
+A genuinely strange one neither of us could explain by reading the
+code: after several rounds of edits, spring-boot:run started
+failing with a NoClassDefFoundError for an unqualified
+"CouldNotFindException" (no package), even though the real class
+was never broken. Claude correctly diagnosed this as a stale
+incremental-build artifact rather than a real code bug -- Maven's
+plain compile doesn't clean up leftover .class files from earlier,
+different states of the project, and something stale from before
+one of my package-declaration fixes was apparently still sitting
+in target/. Running a full `mvnw clean` before rebuilding fixed it,
+and Claude explained why afterward rather than just handing me the
+command with no explanation.
+
+I verified both exception handlers myself against the live running
+app (a missing-sku request returning a clean 404, an overlapping
+submission returning a clean 409 with my own message, and the
+404 case confirmed on the GET endpoint too, proving the handler is
+genuinely global and not coincidentally tied to one controller
+method) before asking Claude to log D38/D39 and commit.
+
+---------------------------------------------------------------
 (entries continue below as the project progresses)
 ---------------------------------------------------------------

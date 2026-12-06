@@ -2,17 +2,17 @@ package com.marshall.pricing_core_service.service;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.marshall.pricing_core_service.domain.Actor;
+import com.marshall.pricing_core_service.domain.Price;
 import com.marshall.pricing_core_service.repository.PriceRepository;
 import com.marshall.pricing_core_service.repository.ProductRepository;
 import com.marshall.pricing_core_service.repository.StoreRepository;
-
-import com.marshall.pricing_core_service.domain.Actor;
-import com.marshall.pricing_core_service.domain.Price;
 
 @Service 
 public class PriceService {
@@ -41,16 +41,6 @@ public class PriceService {
         Instant effectiveFrom,
         Instant effectiveTo)
     {
-        /*
-        priceRepository.acquireTableLock(Prices);
-        
-        boolean hasOverlap = priceRepository.checkOverlap(effectiveFrom, effectiveTo);
-
-        if (hasOverlap) {
-            //Throw exception
-        }
-        */
-
         UUID productId = productRepository
                 .findIdBySku(sku)
                 .orElseThrow(() -> new CouldNotFindException("Could not find Id with SKU"));
@@ -65,6 +55,25 @@ public class PriceService {
 
         Price newPrice = new Price(productId, storeId, price, costAtSubmission, effectiveFrom, effectiveTo, actor);
         return priceRepository.save(newPrice);
+    }
+
+    public List<Price> findCurrentPriceBySkuAndOrStoreNumber(String sku, String storeNumber) {
+        UUID productId = null;
+        if (sku != null) {
+            productId = productRepository
+                    .findIdBySku(sku)
+                    .orElseThrow(() -> new CouldNotFindException
+                    ("Could not find Id with SKU"));
+        }
+        UUID storeId = null;
+        if (storeNumber != null) {
+            storeId = storeRepository
+                    .findIdByStoreNumber(storeNumber)
+                    .orElseThrow(() -> new CouldNotFindException
+                    ("Could not find Id with Store Number"));
+        }
+        Instant now = Instant.now();
+        return priceRepository.findCurrentPriceBySkuAndOrStoreNumber(productId, storeId, now);
     }
     
 }
