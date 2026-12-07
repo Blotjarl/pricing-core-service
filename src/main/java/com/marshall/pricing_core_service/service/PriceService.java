@@ -7,7 +7,6 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.RequestParam;
 
 import com.marshall.pricing_core_service.domain.Actor;
 import com.marshall.pricing_core_service.domain.Price;

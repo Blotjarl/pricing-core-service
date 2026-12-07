@@ -1101,3 +1101,74 @@ http://localhost:8080/api/v1/prices/history from the host machine
 (outside any container) returned 200 with an empty array, the
 correct response for a fresh database with no seed data yet.
 
+---------------------------------------------------------------
+D45. Integration-only test strategy: MockMvc + Testcontainers,
+     no mocked per-layer unit tests
+---------------------------------------------------------------
+Decision: PriceControllerIntegrationTest hits every endpoint through
+MockMvc, backed by a real postgres:18 container started fresh per
+test run via Testcontainers (@ServiceConnection auto-wires the
+datasource to it) -- not the real dev database, and not a mocked
+repository/service layer. @Transactional on the test class rolls
+back each test method's writes automatically, so every test starts
+clean regardless of execution order. No separate unit tests exist
+for the service or repository layers in isolation.
+
+Options considered:
+  - Unit tests per layer (mocked repository for service tests,
+    mocked service for controller tests), plus a smaller set of
+    end-to-end integration tests
+  - Integration tests only, hitting the real stack through MockMvc
+    against a real (Testcontainers) database               [CHOSEN]
+
+Why: every real bug actually found in this project so far -- the
+JPQL syntax errors, the @Param name mismatch, the @Modifying
+return-type issues, the stale-persistence-context bug (D43) -- only
+ever showed up at the integration level, against a real database.
+A unit test with a mocked repository would have passed every one of
+those, since mocking hides exactly the behavior that broke. The
+business logic here is also thin and tightly coupled to actual row
+state (most checks are "is this row's effectiveTo before now,"
+which needs a real row to mean anything), so there's little pure
+logic that would actually benefit from isolated mocking. Given the
+one-week deadline, this also matched the curl-based verification
+pattern already used throughout the project (D37-D44), just
+automated.
+
+A fake/in-memory test database (e.g. H2) was ruled out outright,
+not just deprioritized: the schema depends on real Postgres-only
+features -- the GiST exclusion constraint (D36), native enum
+columns, uuidv7() -- none of which a lightweight substitute database
+can run. Testcontainers was chosen over pointing tests at the real
+local dev database specifically so a daily CI run never touches real
+data: every run gets a genuinely empty, disposable Postgres
+container, with the real Flyway migrations applied fresh each time.
+
+Collaboration note, distinct from D32: D32's AI-authorship
+restriction was drawn specifically around the controller/service/
+repository/exception business logic, for the interview authorship
+claim. Tests are a different category -- I wrote the branch list for
+each endpoint, wrote the first test by hand to set the pattern, and
+had Claude generate the repetitive remainder once that pattern was
+established, reviewing and fixing what it produced rather than
+trusting it blindly. I kept two of the simplest cases (a missing
+required param on pricechange and on delete) to write myself.
+
+Caught along the way, found only by actually compiling/running
+against this Spring Boot/Jackson version rather than from memory:
+AutoConfigureMockMvc moved to org.springframework.boot.webmvc.test.
+autoconfigure in Spring Boot 4.x (no longer org.springframework.boot.
+test.autoconfigure.web.servlet), and Jackson 3.x (what this Spring
+Boot version uses) renamed its base package from com.fasterxml.
+jackson to tools.jackson. Also surfaced a genuine, previously-
+undecided question from D43 with a real answer: setting
+newEffectiveTo earlier than effectiveFrom on intervalchange isn't
+actually an unguarded gap -- Postgres's GiST constraint recomputes
+the row's range on update and rejects an invalid (upper-before-
+lower) range outright, which surfaces as the same 409 as a normal
+overlap. Verified end to end: 56 tests pass against a disposable
+Testcontainers database (55 in PriceControllerIntegrationTest plus
+the pre-existing application context-load smoke test, which
+correctly still uses the real local dev database since it isn't
+Testcontainers-managed).
+

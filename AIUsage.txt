@@ -894,5 +894,71 @@ fresh, unseeded database. Everything was torn down (docker compose
 down) afterward.
 
 ---------------------------------------------------------------
+The integration test suite: PriceControllerIntegrationTest (D45)
+---------------------------------------------------------------
+This one was a bigger departure from the rest of the project's
+collaboration pattern than anything before it, and I want to log
+that honestly. For controller/service/repository code (D32), I
+write everything myself and Claude only teaches/reviews. For tests,
+I decided upfront -- after a real discussion about the tradeoff --
+that I'd write the branch list for each endpoint and the first test
+or two by hand to lock in the pattern, then have Claude generate the
+repetitive remainder, review what it produced myself, and keep two
+of the simplest cases to type myself rather than have all of it
+handed to me.
+
+Before any of that, I didn't understand the basics well enough to
+even evaluate what I was copying. I'd started from a Dockerfile/
+compose setup for Docker (logged separately as D44) and hit the same
+wall with testing -- I asked Claude to explain what a JAR actually
+is, JDK vs JRE, and then separately what MockMvc, @SpringBootTest,
+@Transactional's rollback-per-test trick, and Testcontainers actually
+do and why, before writing anything. Only after that did I write the
+scaffolding (the Testcontainers container field, the seed helper,
+the test-plan comments) and the first couple of tests by hand --
+with real bugs in them Claude caught by compiling, not just reading:
+a missing variable name, `private` on a local variable (not legal),
+references to variables that didn't exist, and inconsistent
+tabs/spaces that Claude normalized once I pointed it out.
+
+Once I had working tests for findCurrentPriceBySkuAndOrStoreNumber
+covering the real branches (sku+storeNumber, sku only across
+multiple stores, storeNumber only across multiple products,
+nonexisting sku), I asked Claude to fill in everything else on my
+comment lists for the remaining five endpoints, leaving two of the
+simplest cases (a missing required param on pricechange and on
+delete) for me to write myself. That produced 46 more tests. Claude
+didn't just write them and hand them back -- it actually compiled
+and ran every one against a real Testcontainers-provisioned
+postgres:18 container before telling me they passed, and that caught
+real things:
+- AutoConfigureMockMvc's package moved in Spring Boot 4.x (now
+  org.springframework.boot.webmvc.test.autoconfigure, not the
+  Spring Boot 2.x/3.x org.springframework.boot.test.autoconfigure.
+  web.servlet path) -- found by inspecting the actual downloaded jar
+  rather than guessing from memory.
+- Jackson 3.x (what this Spring Boot version pulls in) renamed its
+  base package from com.fasterxml.jackson to tools.jackson entirely
+  -- another real, version-specific thing neither of us knew going
+  in, also confirmed by checking the actual local repository rather
+  than assuming.
+- org.testcontainers:junit-jupiter and org.testcontainers:postgresql
+  needed explicit versions in pom.xml -- Spring Boot's own dependency
+  management covers spring-boot-testcontainers but not those two raw
+  Testcontainers artifacts in this setup.
+- One test I'd flagged as "documents currently-unguarded behavior"
+  (newEffectiveTo earlier than effectiveFrom on intervalchange)
+  turned out to be wrong when actually run: it's not unguarded at
+  all. Postgres's own GiST constraint recomputes the row's range on
+  update and rejects an invalid range outright, so it 409s the same
+  way a real overlap would. A real, useful answer to a question D43
+  had left open, found only because the test was actually executed
+  instead of reasoned about.
+
+Final count: 56 tests pass (55 in PriceControllerIntegrationTest,
+plus the pre-existing application context-load smoke test) via
+`mvnw clean test`, with nothing stray in the diff.
+
+---------------------------------------------------------------
 (entries continue below as the project progresses)
 ---------------------------------------------------------------
